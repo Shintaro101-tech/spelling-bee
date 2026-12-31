@@ -77,6 +77,25 @@ const Sound = (() => {
         if (i % 8 === 0) thump(bus, t, 0.4);
         if (i % 8 === 4) hiss(bus, t, 0.12, 0.07, 1800);
       } },
+    // ぼうけん：ザコ戦は軽快に、ボス戦は低く急ぐように
+    battle: { bpm: 138, vol: 0.4, chords: [[45, 57, 60, 64], [43, 55, 59, 62], [41, 57, 60, 65], [40, 56, 59, 64]],
+      mel: [69, 0, 72, 0, 76, 0, 72, 0, 74, 0, 71, 0, 67, 0, 0, 0, 69, 0, 72, 0, 77, 0, 76, 0, 76, 0, 71, 0, 68, 0, 0, 0],
+      play(t, i, c, m) {
+        tone(bus, c[0] + (i % 2 ? 12 : 0), t, 0.12, 0.2);
+        if (i % 4 === 2) c.slice(1).forEach((n) => tone(bus, n + 12, t, 0.1, 0.045, 'square'));
+        if (m) tone(bus, m, t, 0.24, 0.1);
+        if (i % 4 === 0) thump(bus, t, 0.36);
+        if (i % 4 === 2) hiss(bus, t, 0.08, 0.08, 2400);
+      } },
+    boss: { bpm: 150, vol: 0.42, chords: [[40, 52, 55, 59], [40, 52, 55, 60], [41, 53, 57, 60], [39, 51, 54, 59]],
+      mel: [64, 0, 0, 67, 0, 0, 71, 0, 72, 0, 71, 0, 67, 0, 0, 0, 65, 0, 0, 69, 0, 0, 72, 0, 71, 0, 66, 0, 63, 0, 0, 0],
+      play(t, i, c, m) {
+        tone(bus, c[0] + (i % 4 === 3 ? 12 : 0), t, 0.11, 0.24);
+        if (i % 8 === 0 || i % 8 === 3) c.slice(1).forEach((n) => tone(bus, n + 12, t, 0.16, 0.05, 'sawtooth'));
+        if (m) { tone(bus, m, t, 0.26, 0.09, 'square'); tone(bus, m + 12, t, 0.2, 0.05); }
+        if (i % 4 === 0) thump(bus, t, 0.45);
+        if (i % 8 === 4) hiss(bus, t, 0.12, 0.1, 1600);
+      } },
     // 書いている10秒間：チクタク
     write: { bpm: 120, vol: 0.5, chords: [[45, 69, 72, 76], [45, 69, 72, 77], [45, 69, 74, 77], [44, 68, 71, 76]], mel: [0],
       play(t, i, c) {
@@ -118,6 +137,12 @@ const Sound = (() => {
       cheer(t + 0.3, 1.6);
     },
     bad: (t) => [58, 54].forEach((m, i) => tone(sfxBus, m, t + i * 0.2, 0.32, 0.24)),
+    // ぼうけんの技：一刺し → 必殺技 → 女王バチの一撃 の順に派手になる
+    sting: (t) => { hiss(sfxBus, t, 0.18, 0.2, 2600, 'bandpass'); thump(sfxBus, t + 0.3, 0.7, 52); hiss(sfxBus, t + 0.3, 0.12, 0.3, 1500); [79, 84, 88].forEach((m, i) => bell(sfxBus, m, t + 0.42 + i * 0.08, 0.4, 0.24)); },
+    special: (t) => { for (let i = 0; i < 9; i++) tone(sfxBus, 60 + i * 3, t + i * 0.035, 0.1, 0.12, 'sawtooth'); [0.32, 0.44, 0.56].forEach((d) => { thump(sfxBus, t + d, 0.7, 54); hiss(sfxBus, t + d, 0.14, 0.32, 1700); }); [76, 79, 84, 88, 91].forEach((m, i) => bell(sfxBus, m, t + 0.68 + i * 0.07, 0.5, 0.24)); cheer(t + 0.6, 1.1); },
+    queen: (t) => { for (let i = 0; i < 16; i++) tone(sfxBus, 52 + i * 2, t + i * 0.035, 0.14, 0.12, 'sawtooth'); thump(sfxBus, t + 0.6, 1, 60); hiss(sfxBus, t + 0.6, 1, 0.35, 900); [60, 67, 72, 76, 79, 84].forEach((m) => tone(sfxBus, m, t + 0.62, 1.2, 0.12)); for (let i = 0; i < 14; i++) bell(sfxBus, 91 + [0, 5, 9, 12, 17, 21][i % 6], t + 0.75 + i * 0.07, 0.3, 0.09); cheer(t + 0.7, 1.9); },
+    ouch: (t) => { thump(sfxBus, t + 0.25, 0.5, 44); [64, 59, 55].forEach((m, i) => tone(sfxBus, m, t + 0.3 + i * 0.13, 0.2, 0.2)); },
+    heal: (t) => [72, 76, 79, 84, 88, 91].forEach((m, i) => bell(sfxBus, m, t + i * 0.08, 0.6, 0.22)),
     hint: (t) => [84, 91].forEach((m, i) => bell(sfxBus, m, t + i * 0.07, 0.35, 0.18)),
     win: (t) => {
       [[67, 0], [67, 0.14], [67, 0.28], [72, 0.42], [76, 0.7], [72, 0.84], [79, 0.98]].forEach(([m, d]) => { tone(sfxBus, m, t + d, 0.28, 0.24, 'sawtooth'); tone(sfxBus, m - 12, t + d, 0.28, 0.2); });

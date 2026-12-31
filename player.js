@@ -87,22 +87,22 @@ function startPlayer(code, Party) {
   function paint() {
     if (!root.querySelector('.remote')) return;
     const v = view, on = open(), play = v.phase === 'write' || v.phase === 'listen';
-    document.body.className = v.mode || ''; Ruby.setNames([v.name, me.name, ...(v.win || [])]);
+    document.body.className = v.mode || ''; v.color ? document.body.style.setProperty('--bg', v.color) : document.body.style.removeProperty('--bg'); Ruby.setNames([v.name, me.name, ...(v.win || [])]);
     $('#r-name').textContent = v.name || me.name || L('プレイヤー', "Player");
-    $('#r-no').textContent = v.no ? `${v.no} / ${v.total}` : '';
+    $('#r-no').textContent = (v.max && v.no ? `${'❤️'.repeat(v.hearts)}${'🤍'.repeat(v.max - v.hearts)} ` : '') + (v.no ? `${v.no} / ${v.total}` : '');
     $('#r-panel').className = `panel p${v.pi || 0} k-${me.kind} ${on ? 'on' : 'off'} ${v.phase}`;
     const wait = !netOn ? L('つなぎ直しています…', "Reconnecting…") : !hostOn ? L('親機がつながるのを待っています…', "Waiting for the main screen…") : '';
     const text = wait ? [wait, ''] : {
       lobby: [L('参加できました！', "You're in!"), L('親機で「はじめる」を押すのを待っています', "Waiting for Start on the main screen")],
       listen: [L('よく聞いて！', "Listen carefully!"), L(`${v.nth || 1}回目`, v.nth === 2 ? '2nd time' : '1st time')],
-      write: on ? [me.kind === 'type' ? L('打って！', "Type it!") : L('書いて！', "Write it!"), meanOf(v) || ''] : [L('できた！', "Done!"), L('みんなを待っています', "Waiting for the others")],
+      write: on ? [me.kind === 'type' ? L('打って！', "Type it!") : L('書いて！', "Write it!"), [v.copy, meanOf(v)].filter(Boolean).join('　')] : [L('できた！', "Done!"), L('みんなを待っています', "Waiting for the others")],
       rest: [L('ひとやすみ', "Take a break"), L('ほかの人が書き直しています', "The others are trying again")],
       judge: v.ok === null ? [L('はんてい中…', "Checking…"), L('親機で ○ か × をえらびます', "Choose ○ or × on the main screen")] : v.ok ? [L('せいかい！', "Correct!"), ''] : [L('おしい！', "So close!"), v.word ? '' : L('もういちど書いてみよう', "Let's try again")],
-      end: [v.win?.length > 1 ? L('同点優勝！', "It's a tie!") : v.win?.length ? L(`優勝 ${v.win[0]}`, `${v.win[0]} wins!`) : L('おつかれさま！', 'Well done!'), L(`${v.score} / ${v.asked} 問 正解`, `${v.score} of ${v.asked} correct`)],
+      end: v.end ? [v.end, L(`${v.score} / ${v.asked} 問 正解`, `${v.score} of ${v.asked} correct`)] : [v.win?.length > 1 ? L('同点優勝！', "It's a tie!") : v.win?.length ? L(`優勝 ${v.win[0]}`, `${v.win[0]} wins!`) : L('おつかれさま！', 'Well done!'), L(`${v.score} / ${v.asked} 問 正解`, `${v.score} of ${v.asked} correct`)],
     }[v.phase] || ['', ''];
     $('#r-msg').textContent = text[0]; $('#r-sub').textContent = text[1];
     $('#r-panel').hidden = !(play || v.phase === 'lobby');
-    $('#r-ans').innerHTML = v.phase === 'judge' ? `<p class="r-mark ${v.ok ? 'ok' : v.ok === false ? 'ng' : ''}">${v.ok ? '○' : v.ok === false ? '×' : '？'}</p>${v.word ? `<p class="answer">${esc(v.word)}</p><p class="ja">${esc(meanOf(v) || '')}</p>` : ''}` : '';
+    $('#r-ans').innerHTML = v.phase === 'judge' ? `${v.move != null ? `<svg class="foe r-foe ${v.ok ? 'ko' : ''}" viewBox="0 -14 200 194" aria-hidden="true">${FOES[v.foe]}</svg>` : ''}${v.move ? `<p class="r-move">${esc(v.move)}</p>` : ''}<p class="r-mark ${v.ok ? 'ok' : v.ok === false ? 'ng' : ''}">${v.ok ? '○' : v.ok === false ? '×' : '？'}</p>${v.word ? `<p class="answer">${esc(v.word)}</p><p class="ja">${esc(meanOf(v) || '')}</p>` : ''}` : '';
     root.querySelectorAll('[data-kind]').forEach((b) => { b.setAttribute('aria-pressed', b.dataset.kind === me.kind); b.disabled = v.phase === 'write' && !on; });
     const t = root.querySelector('.type'), f = t.querySelector('input'), focus = document.activeElement === f;
     t.querySelector('.cells').style.setProperty('--k', Math.max(typed.length + 1, 6));

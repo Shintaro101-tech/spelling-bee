@@ -270,11 +270,14 @@ const Party = (() => {
   }
   function show(text, bees) {
     fun.innerHTML = (text ? `<p class="yay">${text}</p>` : '') + (calm.matches ? '' : Array.from({ length: bees }, (_, i) => `<svg class="fly" viewBox="-190 -150 350 230" style="--d:${i * 0.22}s;--y:${12 + (i * 29) % 62}vh">${BEE}</svg>`).join(''));
+    const y = $('.yay', fun); // 長い言語でも、画面からはみ出さない大きさにする
+    if (y && y.scrollWidth > innerWidth * 0.86) y.style.fontSize = `${parseFloat(getComputedStyle(y).fontSize) * innerWidth * 0.86 / y.scrollWidth}px`;
     later(3600, () => { fun.innerHTML = ''; });
   }
   return {
     clear() { timers.forEach(clearTimeout); timers = []; bits = []; fun.innerHTML = ''; },
-    correct(pis, all) { // 正解した人のカードから吹き出す。全員正解なら画面いっぱいに
+    correct(pis, all, text, bees) { // text・bees: バトルでは技の名前と、とぶハチの数
+      // 正解した人のカードから吹き出す。全員正解なら画面いっぱいに
       for (const pi of pis) {
         const el = $(`.panel.p${pi}`);
         if (!el) continue;
@@ -282,7 +285,7 @@ const Party = (() => {
         const b = el.getBoundingClientRect();
         burst(b.left + b.width / 2, Math.min(b.top + b.height * 0.4, innerHeight * 0.8), 90);
       }
-      show(all ? L(['せいかい！', 'すごい！', 'やったね！'], ['Correct!', 'Amazing!', 'You did it!'])[Math.floor(Math.random() * 3)] : '', all ? 3 : 1);
+      show(text ?? (all ? L(['せいかい！', 'すごい！', 'やったね！'], ['Correct!', 'Amazing!', 'You did it!'])[Math.floor(Math.random() * 3)] : ''), bees ?? (all ? 3 : 1));
       if (all) { cannons(70); later(450, () => cannons(50)); later(950, () => cannons(35)); }
     },
     finale() {
@@ -306,14 +309,14 @@ function home() {
   <g class="bee"><g transform="translate(790 330) rotate(-8)">
     ${BEE}
   </g></g></g></svg></div>
-  <div class="modes"><button class="m1" data-mode="compete"><strong>${L('大会モード', "Contest")}</strong><span>${L('2回聞いて、時間内に正しくつづる。', "Hear it twice, then spell it before time runs out.")}</span></button>
+  <div class="modes"><button class="m0" data-mode="quest"><strong>${L('ハチの巣ぼうけん', "Hive Quest")}</strong><span>${L('虫たちとたたかって、127の言葉をぜんぶおぼえる。', "Battle the bugs and learn all 127 words.")}</span></button><button class="m1" data-mode="compete"><strong>${L('大会モード', "Contest")}</strong><span>${L('2回聞いて、時間内に正しくつづる。', "Hear it twice, then spell it before time runs out.")}</span></button>
   <button class="m2" data-mode="train"><strong>${L('トレーニング', "Training")}</strong><span>${L('絵と音とヒントを使って、書けるまで練習する。', "Practice with pictures, sounds and hints until you can spell it.")}</span></button>${CAN_LINK ? `<button class="m3" data-join>📱 ${L('リモコンとして参加（番号を入れる）', "Join as a remote (enter a code)")}</button>` : ''}</div></div>`;
   Room.push();
 }
 
 
 /* ---------- 準備 ---------- */
-function leave() { lobbyFor = null; $('#net').hidden = true; Party.clear(); if (G) G.tok++; G = null; checking = 0; clearInterval(tick); hush(); closeCam(); }
+function leave() { lobbyFor = null; document.body.style.removeProperty('--bg'); $('#net').hidden = true; Party.clear(); if (G) G.tok++; G = null; checking = 0; clearInterval(tick); hush(); closeCam(); }
 function setup(mode) {
   document.body.className = mode;
   const w = poolOf('weak').length;
@@ -322,12 +325,12 @@ function setup(mode) {
   const cam = reader ? way('cam', '📷', L('ホワイトボードをカメラで読み取る', "Whiteboard and camera"), L('書いたボードをiPhoneのカメラに見せます', "Show your board to the iPhone camera")) : ''; // 文字の読み取りはMacのアプリが行うので、ウェブで開いたときは出さない
   const link = way('remote', '📱', L('QRコードで別のデバイスをつなぐ', "Connect other devices with a QR code"), L('それぞれの端末で、タイピングか手書きで答えます', "Everyone types or writes on their own device"));
   const less = (label, items) => `<p class="less">${label && `<span>${label}</span>`}${items.map(([k, t]) => `<button type="button" data-way="${k}">${t}</button>`).join('')}</p>`;
-  app.innerHTML = `<section class="setup" data-mode="${mode}"><h1>${mode === 'compete' ? L('大会モード', "Contest") : L('トレーニング', "Training")}</h1>
+  app.innerHTML = `<section class="setup" data-mode="${mode}"><h1>${mode === 'compete' ? L('大会モード', "Contest") : mode === 'quest' ? L('ハチの巣ぼうけん', "Hive Quest") : L('トレーニング', "Training")}</h1>
   <fieldset><legend>${L('何人でやる？', "How many players?")}</legend><div class="people">${[1, 2, 3].map((n) => `<button type="button" data-n="${n}" aria-pressed="${cfg.n === n}">${L(`${n}人`, n > 1 ? `${n} players` : '1 player')}</button>`).join('')}</div></fieldset>
   <fieldset><legend>${L('どうやって答える？', "How will you answer?")}</legend><div class="ways">${one ? cam + way('finger', '✏️', L('画面に書く', "Write on this screen"), L('この画面に、指やペンで書きます', "Write with a finger or a pen")) + way('type', '⌨️', L('タイピング', "Typing"), L('この画面で、キーボードで打ちます', "Type with the keyboard")) : cam + (CAN_LINK ? link : way('finger', '✏️', L('画面に書く', "Write on this screen"), L('この画面に、いっしょに書きます', "Write side by side on this screen")) + way('type', '⌨️', L('タイピング', "Typing"), L('1人ずつ順番に打ちます', "Take turns typing")))}</div>
   ${!CAN_LINK ? '' : one ? less('', [['remote', L('スマホやタブレットに書く（QRコード）', "Write on a phone or tablet (QR code)")]]) : less(L('端末が足りないとき：', "Not enough devices?"), [['finger', L('この画面にいっしょに書く', "Write together on this screen")], ['type', L('1人ずつ順番にタイピング', "Take turns typing")]])}</fieldset>
   <fieldset><legend>${one ? L('なまえ', "Name") : L('なまえ（QRコードのときは、それぞれの端末で入れます）', "Names (with a QR code, enter them on each device)")}</legend><div class="names">${[0, 1, 2].slice(0, cfg.n).map((i) => `<input class="p${i}" id="name${i}" maxlength="10" aria-label="${L(`${i + 1}人目の名前`, `Name of player ${i + 1}`)}" value="${esc(nameOf(i))}">`).join('')}</div></fieldset>
-  ${confHTML(mode)}
+  ${mode === 'quest' ? '' : confHTML(mode)}
   <div class="row"><button type="button" data-home>${L('もどる', "Back")}</button></div></section>`;
 }
 const listName = () => ({ G2: 'G2', G3: 'G3', both: L('G2とG3', 'G2 and G3'), weak: L('にがて', 'My tricky words') })[cfg.list];
@@ -359,7 +362,15 @@ app.addEventListener('change', async (e) => {
     label.disabled = !w; label.nextElementSibling.textContent = weakText(w);
   }
 });
-function begin(mode, words) { inputMode() === 'remote' ? lobby(mode, words) : usesCam() ? cameraCheck(mode, words) : start(mode, words); }
+function begin(mode, words) {
+  if (mode === 'quest') { // words は、地図でえらんだバトル。まだなら、先に地図を開く
+    if (inputMode() === 'remote') return Room.seats.some((s) => s.on) && words ? start(mode, words) : lobby(mode, words);
+    if (!words) return Quest.map();
+    if (usesCam() && camReady) return openCam().then(() => (stream ? start(mode, words) : cameraCheck(mode, words)), () => cameraCheck(mode, words));
+  }
+  inputMode() === 'remote' ? lobby(mode, words) : usesCam() ? cameraCheck(mode, words) : start(mode, words);
+}
+let camReady = false; // 一度カメラの準備ができたら、ぼうけんのバトルごとには聞かない
 
 /* ---------- それぞれの端末で答える（QRコードで参加） ---------- */
 // 進行と判定はすべてこの画面（親機）が持ち、端末には「いまの場面」だけを送る。答えの単語は、答え合わせまで送らない
@@ -397,7 +408,7 @@ const Room = {
 function viewFor(s) {
   const pi = G?.remote ? G.players.findIndex((p) => p.id === s.id) : -1;
   if (pi < 0) return { phase: 'lobby', name: s.name, pi: Math.max(0, Room.seats.indexOf(s)), mode: G?.mode || lobbyFor?.mode };
-  const pl = G.players[pi], p = G.panels.find((x) => x.pi === pi), v = { phase: G.phase, mode: G.mode, name: pl.name, pi, no: G.i + 1, total: G.queue.length };
+  const pl = G.players[pi], p = G.panels.find((x) => x.pi === pi), v = { phase: G.phase, mode: G.mode, name: pl.name, pi, no: G.i + 1, total: G.queue.length, ...(G.quest ? Quest.view(pi) : {}) };
   if (G.phase === 'end') return { ...v, no: 0, score: pl.ok, asked: pl.asked, win: G.win };
   if (!p) return { ...v, phase: 'rest' };
   if (G.phase === 'listen') return { ...v, nth: G.nth };
@@ -475,7 +486,7 @@ function drawLobby() {
   <div class="seats" aria-live="polite"></div>
   <div class="row"><button class="go" data-lobby-go></button><button data-setup="${mode}">${L('もどる', "Back")}</button></div>
   ${cfg.n > 1 ? `<p class="less"><span>${L('端末が足りないとき：', "Not enough devices?")}</span><button data-way="finger">${L('この画面にいっしょに書く', "Write together on this screen")}</button><button data-way="type">${L('1人ずつ順番にタイピング', "Take turns typing")}</button></p>` : ''}
-  ${words ? '' : confHTML(mode)}</div></section>`;
+  ${words || mode === 'quest' ? '' : confHTML(mode)}</div></section>`;
   drawSeats(); paintNet();
 }
 function drawSeats() {
@@ -531,10 +542,13 @@ navigator.mediaDevices?.addEventListener?.('devicechange', async () => { if (che
 
 /* ---------- ゲーム ---------- */
 let G = null, tick = 0;
-const training = () => G.mode === 'train';
+const training = () => G.mode === 'train' || G.quest?.kind === 'drill';
 const alive = (t) => G && G.tok === t;
 function start(mode, words) {
   checking = 0;
+  if (mode === 'quest' && !words) { Room.seats = Room.seats.filter((s) => s.on); return Quest.map(); }
+  const spec = mode === 'quest' ? words : null;
+  if (spec) words = null;
   const remote = inputMode() === 'remote', seats = Room.seats.filter((s) => s.on);
   let pool = shuffle(words || poolOf(cfg.list));
   if (!pool.length) pool = shuffle(LISTS.G2);
@@ -548,6 +562,7 @@ function start(mode, words) {
   };
   Ruby.setNames(G.players.map((p) => p.name));
   document.body.className = mode;
+  if (spec) Quest.prepare(spec);
   Sound.sfx('start');
   next();
 }
@@ -556,17 +571,18 @@ function next() {
   G.i++;
   if (G.i >= G.queue.length) return result();
   const { w, who } = G.queue[G.i];
-  Object.assign(G, { w, hint: 0, recorded: false, reveal: false, held: false, enter: true, panels: who.map(fresh) });
+  Object.assign(G, { w, hint: 0, healing: false, recorded: false, reveal: false, held: false, enter: true, panels: who.map(fresh) });
   const soon = G.queue[G.i + 1]?.w.w, g = G, i = G.i; // つづき の音声を先に作っておく
   wait(1500).then(() => { if (G !== g || G.i !== i) return; clip(...spellOut(w.w)); if (training()) { clip(w.ex, 0.85); clip(w.w, 0.45); } if (soon) clip(soon, 0.85); });
   training() ? write() : listen();
 }
 function go(phase) { Party.clear(); G.phase = phase; G.tok++; clearInterval(tick); return G.tok; }
 
+const tune = () => (!G.quest ? G.mode : training() ? 'train' : Quest.big() ? 'boss' : 'battle');
 // 大会：2回読み上げる
 async function listen() {
   const t = go('listen');
-  Sound.music('compete');
+  Sound.music(tune());
   draw();
   await wait(500); if (!alive(t)) return;
   G.nth = 1; drawStage();
@@ -577,18 +593,18 @@ async function listen() {
 }
 async function write() {
   const t = go('write');
-  G.limit = training() ? cfg.trainSec : cfg.sec; // 0 = 無制限
+  G.limit = G.quest ? Quest.limit() : training() ? cfg.trainSec : cfg.sec; // 0 = 無制限
   G.left = G.limit * 1000;
   G.q = ++Room.ask; // 前の問題の答えが遅れて届いても、まちがえないようにする
-  if (training()) { // 2回読み上げてから時間をはかる。読み上げ中に書き始めてもよい
-    Sound.music('train');
+  if (training() || G.healing) { // 2回読み上げてから時間をはかる。読み上げ中に書き始めてもよい
+    Sound.music(tune());
     G.reading = true;
     draw(); paintType(true);
     await say([G.w.w, 0.85, 1000], [G.w.w, 0.85, 300]);
     if (!alive(t)) return;
     G.reading = false;
   } else {
-    Sound.music('write');
+    Sound.music(G.quest ? tune() : 'write');
     G.cam ? draw() : drawStage(); // 指で書くときは、書きかけの字を消さない
     paintType(true);
   }
@@ -667,7 +683,7 @@ addEventListener('keydown', (e) => {
 // ボードを見せる：同じ文字が3回続けて読めたら、その人の分を自動で撮る
 async function show() {
   const t = go('show');
-  Sound.music(G.mode);
+  Sound.music(tune());
   draw();
   if (!stream) { $('#cam-lost').hidden = false; return; }
   await wait(700); // 前に映っていた古い画面を読まないように、映像が動き出すのを待つ
@@ -718,22 +734,32 @@ async function lockInk(p) { // 指で書いた字を決定する
 async function toJudge() {
   const t = go('judge');
   hush();
-  if (!training()) { Sound.music(null); Sound.sfx('roll'); await wait(1150); if (!alive(t)) return; Sound.music('compete'); }
+  if (G.quest) Quest.heal();
+  if (!training() && !G.quest) { Sound.music(null); Sound.sfx('roll'); await wait(1150); if (!alive(t)) return; Sound.music('compete'); }
   // トレーニングでは、まちがいがあればまだ答えを見せない（人が判定するときは答えが必要なので見せる）
   G.reveal = !training() || G.panels.every((p) => p.ok) || G.panels.some((p) => p.ok === null);
   draw(); autoNext();
   const hit = G.panels.filter((p) => p.ok).map((p) => p.pi);
-  if (hit.length) { Sound.sfx('yay'); Party.correct(hit, hit.length === G.panels.length); }
-  else if (G.panels.every((p) => p.ok !== null)) Sound.sfx('bad');
+  if (hit.length) cheer(hit);
+  else if (G.panels.every((p) => p.ok !== null)) Sound.sfx(battle() ? 'ouch' : 'bad');
   await wait(hit.length ? 1900 : 700); // 歓声が落ち着いてから読み上げる
   if (!alive(t)) return;
   if (G.reveal) sayAnswer();
+}
+const battle = () => !!G.quest && !G.healing && Quest.fight();
+function cheer(pis) { // 正解のお祝い。バトルでは、連続正解が多いほど派手な技になる
+  const all = G.panels.every((p) => p.ok);
+  if (!battle()) { Sound.sfx(G.healing ? 'heal' : 'yay'); return Party.correct(pis, all); }
+  if (G.panels.some((p) => p.ok === null)) return; // 「？」が残っているあいだは、こうげきしない
+  const lv = Quest.level();
+  Sound.sfx(['', 'sting', 'special', 'queen'][lv]);
+  Party.correct(pis, lv > 1, lv > 1 ? Quest.moves() : '', [0, 0, 3, 7][lv]);
 }
 const sayAnswer = () => say([G.w.w, 0.85, 200], [...spellOut(G.w.w), 200], [G.w.w, 0.85]);
 // 答え合わせのあと、10秒たったら自動でつぎへ進む
 // まだ○×を選んでいないときと、トレーニングでまちがいがあるとき（書き直すため）は進まない
 const AUTO = 10;
-const canAuto = () => G.phase === 'judge' && !G.held && G.panels.every((p) => p.ok !== null) && !(training() && G.panels.some((p) => !p.ok));
+const canAuto = () => G.phase === 'judge' && !G.held && G.panels.every((p) => p.ok !== null) && !((training() || G.quest) && G.panels.some((p) => !p.ok));
 function autoNext() {
   clearInterval(tick);
   if (!canAuto()) return;
@@ -755,19 +781,21 @@ function autoNext() {
   }, 100);
 }
 const autoHTML = (last) => `<div class="auto" style="--left:1"><span>${last ? L('けっかまで', "Results in") : L('つぎの問題まで', "Next word in")} <b>${AUTO}</b></span><div class="lane" aria-hidden="true"><i></i><svg viewBox="-190 -150 350 230">${BEE}</svg></div><button data-hold>${L('とめる', "Pause")}</button></div>`;
+const drill = () => G.quest?.kind === 'drill';
 function record() { // 1回目の結果だけを点数にする
   if (G.recorded) return;
   G.recorded = true;
   const q = G.queue[G.i], retry = [];
-  if (q.again) return;
+  if (q.again && !G.quest) return;
   for (const p of G.panels) {
     const pl = G.players[p.pi], ok = p.ok && !G.hint;
-    pl.asked++; if (ok) pl.ok++;
-    markWeak(pl.name, G.w.w, !ok);
-    G.log.push({ pi: p.pi, w: G.w, ok, img: p.img });
+    if (!q.again) { pl.asked++; if (ok) pl.ok++; }
+    if (!drill()) markWeak(pl.name, G.w.w, !ok);
+    G.log.push({ i: G.i, pi: p.pi, w: G.w, ok, img: p.img, step: q.step });
     if (!ok) { G.missed.set(G.w.w, G.w); retry.push(p.pi); }
   }
-  if (training() && retry.length) G.queue.push({ w: G.w, who: retry, again: true });
+  if (training() && retry.length && q.step !== 'copy' && (q.again || 0) < 2) G.queue.push({ w: G.w, who: retry, step: q.step, again: (q.again || 0) + 1 });
+  if (G.quest) Quest.keep(); // 1問ごとに残すので、とちゅうでやめても消えない
 }
 
 function fix(k, ok) { // 結果の画面で、○×を直す。点数・まちがえた単語・にがての記録もいっしょに直す
@@ -775,14 +803,14 @@ function fix(k, ok) { // 結果の画面で、○×を直す。点数・まち�
   if (e.ok === ok) return;
   e.ok = ok;
   G.players[e.pi].ok += ok ? 1 : -1;
-  markWeak(G.players[e.pi].name, e.w.w, !ok);
+  if (!drill()) markWeak(G.players[e.pi].name, e.w.w, !ok);
   G.missed = new Map(G.log.filter((x) => !x.ok).map((x) => [x.w.w, x.w]));
   Sound.sfx(ok ? 'yay' : 'bad');
   result(true);
   $(`[data-fix="${k}"][data-to="${+ok}"]`).focus({ preventScroll: true });
 }
 const fixHTML = (open) => { // 手書きの答えだけを並べる（タイピングは読みまちがいがない）
-  const items = G.log.map((e, k) => ({ ...e, k })).filter((e) => e.img);
+  const items = G.log.map((e, k) => ({ ...e, k })).filter((e) => e.img && e.step !== 'copy');
   return !items.length ? '' : `<details class="fix" ${open ? 'open' : ''}><summary>${L('手書きの答えを見直す（○×を直せます）', "Check the handwriting (you can change ○ or ×)")}</summary><div>${items.map((e) => `<div class="p${e.pi}"><p><strong>${e.w.w}</strong>${G.players.length > 1 ? `<b>${esc(G.players[e.pi].name)}</b>` : ''}</p><img src="${e.img}" alt="${L('書いた文字', "What was written")}"><div class="mark"><button data-fix="${e.k}" data-to="1" aria-pressed="${e.ok}" aria-label="${L('正解にする', "Mark as correct")}">○</button><button data-fix="${e.k}" data-to="0" aria-pressed="${!e.ok}" aria-label="${L('まちがいにする', "Mark as wrong")}">×</button></div></div>`).join('')}</div></details>`;
 };
 
@@ -806,6 +834,8 @@ const boxes = (text, word) => { // 正しいつづりと並べて、合ってい
   return out;
 };
 function stageHTML() {
+  if (G.quest && Quest.fight()) return Quest.stageHTML(clock(), SPK, canAuto() ? autoHTML(G.i === G.queue.length - 1) : '');
+  const copying = () => G.queue[G.i].step === 'copy';
   const { w, phase } = G, last = G.i === G.queue.length - 1;
   const pic = training() || cfg.pic === 'on' ? picture(w) : ''; // 大会では、絵を出すかどうかを選べる
   if (phase === 'judge') {
@@ -818,10 +848,10 @@ function stageHTML() {
     return `${pic}<div class="info">${head}${ask}<div class="say">${b}${again}${nxt}</div>${canAuto() ? autoHTML(last) : ''}</div>`;
   }
   if (phase === 'show') return `<div class="info"><p class="call">${L('ボードを見せて！', "Show your board!")}</p><div class="say"><button data-shoot>${L('いまの画面で決める', "Use what the camera sees now")}</button></div></div>`;
-  if (training()) return `${pic}<div class="info"><div class="top">${clock()}<p class="ja">${esc(mean(w))}</p></div>
+  if (training()) return `${pic}<div class="info">${copying() ? `<p class="ask">${L('見ながら書こう', "Look and copy it")}</p>` : ''}<div class="top">${clock()}<p class="ja">${esc(mean(w))}</p></div>
     <p class="ex">${w.ex.replace(new RegExp(`\\b${w.w}\\b`, 'i'), '＿＿＿＿')}</p>
-    <div class="cells" style="--k:${Math.max(w.w.length, 5)}">${[...w.w].map((c, i) => (i < G.hint ? `<b class="t">${c}</b>` : '<b></b>')).join('')}</div>
-    ${say3()}<div class="say"><button data-hint ${G.hint >= w.w.length ? 'disabled' : ''}>${L('ヒント', "Hint")}</button>${G.cam ? `<button class="go" data-show>${L('書けた！', "Done!")}</button>` : ''}</div></div>`;
+    <div class="cells" style="--k:${Math.max(w.w.length, 5)}">${[...w.w].map((c, i) => (i < (G.quest ? Quest.shown() : G.hint) ? `<b class="t">${c}</b>` : '<b></b>')).join('')}</div>
+    ${say3()}<div class="say">${copying() ? '' : `<button data-hint ${(G.quest ? Quest.shown() : G.hint) >= w.w.length ? 'disabled' : ''}>${L('ヒント', "Hint")}</button>`}${G.cam ? `<button class="go" data-show>${L('書けた！', "Done!")}</button>` : ''}</div></div>`;
   if (phase === 'listen') return `${pic}<div class="info"><p class="call">${L('よく聞いて！', "Listen carefully!")}</p><p class="ears">${[1, 2].map((k) => `<i class="${G.nth >= k ? 'on' : ''}">${L(`${k}回目`, k === 1 ? '1st time' : '2nd time')}</i>`).join('')}</p></div>`;
   return `${pic}<div class="info">${clock()}<p class="call">${G.remote ? L('こたえて！', "Answer now!") : G.typing ? (G.panels.length > 1 ? esc(L(`${G.players[turn().pi].name}の番！`, `${G.players[turn().pi].name}, your turn!`)) : L('打って！', "Type it!")) : G.cam ? L('ボードに書いて！', "Write it on your board!") : L('書いて！', "Write it!")}</p><div class="say">${G.panels.some((p) => p.done || p.sent) && (G.typing || G.remote) ? '' : `<button data-relisten>${L('もう一度はじめから聞く', "Hear it again from the start")}</button>`}</div></div>`;
 }
@@ -862,6 +892,7 @@ function drawStage() { $('.stage').innerHTML = stageHTML(); fitStage(); const s 
 /* ---------- けっか ---------- */
 function result(again) { // again: ○×を直したので、画面だけ作り直す
   if (!again) { go('end'); hush(); closeCam(); }
+  if (G.quest) { Quest.result(again); if (G.remote) Room.push(); return; }
   const y = scrollY;
   const ps = G.players.map((p, i) => ({ ...p, i })), top = Math.max(...ps.map((p) => p.ok));
   const win = ps.filter((p) => p.ok === top);
@@ -940,6 +971,7 @@ app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset, has = (k) => k in d;
+  if (Quest.click(b)) return;
   if (d.snd) { cfg[d.snd] = !cfg[d.snd]; save(); Sound.set(d.snd, cfg[d.snd]); b.parentElement.outerHTML = soundButtons(); return; }
   if (has('mode') || has('home') || has('hint') || has('wipe') || has('rescan')) Sound.sfx(has('hint') ? 'hint' : 'tap');
   if (has('update')) update(b);
@@ -947,7 +979,7 @@ app.addEventListener('click', async (e) => {
   else if (has('home')) home();
   else if (has('quit')) $('#quit').showModal();
   else if (has('rescan')) cameraCheck(checkFor.mode, checkFor.words);
-  else if (has('ready')) start(checkFor.mode, checkFor.words);
+  else if (has('ready')) { camReady = true; start(checkFor.mode, checkFor.words); }
   else if (has('reconnect')) { b.disabled = true; try { await openCam(); } catch { closeCam(); } if (G?.phase === 'show') show(); }
   else if (d.n) { cfg.n = +d.n; save(); const m = b.closest('.setup').dataset.mode; if (cfg.n > 1 && !reader && CAN_LINK) { cfg.input = 'remote'; save(); begin(m); } else { setup(m); $(`[data-n="${cfg.n}"]`).focus({ preventScroll: true }); } }
   else if (d.way) { cfg.input = d.way; save(); const l = lobbyFor; begin(l ? l.mode : b.closest('.setup').dataset.mode, l?.words); }
@@ -976,15 +1008,18 @@ app.addEventListener('click', async (e) => {
     const p = G.panels.find((x) => x.pi === +d.pi);
     const was = p.ok;
     p.ok = d.mark === '1';
+    if (G.quest) Quest.heal();
     if (training() && G.panels.every((x) => x.ok)) G.reveal = true;
     draw(); autoNext();
-    if (!p.ok) { Party.clear(); Sound.sfx('bad'); }
-    else if (!was) { Sound.sfx('yay'); Party.correct([p.pi], G.panels.every((x) => x.ok)); }
+    if (!p.ok) { Party.clear(); Sound.sfx(battle() ? 'ouch' : 'bad'); }
+    else if (!was) cheer([p.pi]);
   }
   else if (d.fix) fix(+d.fix, d.to === '1');
   else if (has('reveal')) { G.reveal = true; draw(); sayAnswer(); }
   else if (has('retry')) { record(); G.reveal = false; G.panels = G.panels.filter((p) => !p.ok).map((p) => fresh(p.pi)); write(); }
-  else if (has('next')) { hush(); record(); next(); }
+  else if (has('next')) { hush(); record(); G.quest && Quest.over() ? result() : next(); }
+  else if (has('heal')) { hush(); record(); G.healing = true; G.panels = G.panels.filter((p) => !p.ok).map((p) => fresh(p.pi)); write(); }
+  else if (has('resume')) next();
   else if (d.say === 'word') say([G.w.w, 0.85]);
   else if (d.say === 'slow') say([G.w.w, 0.45]);
   else if (d.say === 'ex') say([G.w.ex, 0.85]);
@@ -992,7 +1027,12 @@ app.addEventListener('click', async (e) => {
   else if (has('hold')) { G.held = true; clearInterval(tick); $('.auto').remove(); }
 });
 $('#quit-no').onclick = () => $('#quit').close();
-$('#quit-yes').onclick = () => { $('#quit').close(); home(); };
+$('#quit-yes').onclick = () => {
+  $('#quit').close();
+  if (!G?.quest) return home();
+  if (G.phase === 'judge' && G.panels.every((p) => p.ok !== null)) record(); // 答え合わせまで終わった分は残す
+  Quest.map();
+};
 addEventListener('hashchange', () => { if (/^#\d{6}$/.test(location.hash)) location.reload(); });
 /* 全画面：#app の外に1つだけ置き、画面が切り替わっても残す。使えないブラウザ（iPhoneなど）では出さない */
 {
@@ -1013,6 +1053,11 @@ addEventListener('hashchange', () => { if (/^#\d{6}$/.test(location.hash)) locat
   addEventListener('bee-lang', paint);
   paint();
 }
+const Quest = makeQuest({
+  $, app, esc, store, shuffle, ALL, BEE, Party, wait, session, cfg, soundButtons, fixHTML, alive, leave, begin, key: weakKey,
+  get G() { return G; }, push: () => Room.push(),
+  names: () => { const on = inputMode() === 'remote' ? Room.seats.map((s, i) => [s, Room.name(i)]).filter(([s]) => s.on).map((x) => x[1]) : []; return on.length ? on : Array.from({ length: cfg.n }, (_, i) => nameOf(i)); },
+});
 setLang();
 addEventListener('keydown', (e) => { // Enter で、いちばん目立つボタンを押せる
   if (e.key !== 'Enter' || e.repeat || !G || $('#quit').open || document.activeElement?.matches('button:focus-visible')) return;
