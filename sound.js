@@ -118,6 +118,8 @@ const Sound = (() => {
     const v = on.bgm && track ? T[track].vol * (ducked ? 0.14 : 1) : 0;
     bus.gain.cancelScheduledValues(ac.currentTime);
     bus.gain.setTargetAtTime(v, ac.currentTime, ducked ? 0.05 : 0.25);
+    sfxBus.gain.cancelScheduledValues(ac.currentTime);
+    sfxBus.gain.setTargetAtTime(ducked ? 0.3 : 1, ac.currentTime, ducked ? 0.04 : 0.15); // 読み上げ中は効果音も小さくして、声を聞きやすくする
   }
   const S = {
     count: (t) => bell(sfxBus, 81, t, 0.18, 0.3),
@@ -161,9 +163,9 @@ const Sound = (() => {
     get context() { return ac; },
     // 読み上げの音声を鳴らす。done は最後まで鳴るか止められたときに呼ばれる
     speak(buffer, done) {
-      const s = ac.createBufferSource(), g = ac.createGain();
-      g.gain.value = 1.5; s.buffer = buffer; s.onended = done;
-      s.connect(g).connect(ac.destination); s.start();
+      const s = ac.createBufferSource(); // 音量は app.js の louder で調整してある
+      s.buffer = buffer; s.onended = done;
+      s.connect(ac.destination); s.start();
       return () => { try { s.stop(); } catch {} };
     },
   };

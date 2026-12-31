@@ -53,18 +53,30 @@ const voiceFile = (text, rate) => {
   const x = ALL.find((w) => w.ex === text);
   return x && VOICES[x.w + '-ex'];
 };
+// 声を gain 倍する。上限をこえる所だけ、前後30ミリ秒ほどでなめらかに下げて、音割れを防ぐ
+const VOICE_TOP = 0.7; // 効果音と重なっても割れないように、すき間を残す
+function louder(b, gain) {
+  const n = b.length, size = Math.max(1, Math.round(b.sampleRate * 0.005)), k = Math.ceil(n / size), chs = [...Array(b.numberOfChannels)].map((_, c) => b.getChannelData(c));
+  const need = Array(k).fill(1), at = (a, i) => a[Math.min(k - 1, Math.max(0, i))];
+  for (const d of chs) for (let i = 0; i < n; i++) { const v = Math.abs(d[i]) * gain; if (v * need[Math.floor(i / size)] > VOICE_TOP) need[Math.floor(i / size)] = VOICE_TOP / v; }
+  const near = need.map((_, i) => { let m = 1; for (let j = -4; j <= 4; j++) m = Math.min(m, at(need, i + j)); return m; });
+  const env = near.map((_, i) => { let s = 0; for (let j = -3; j <= 3; j++) s += at(near, i + j); return s / 7; });
+  for (const d of chs) for (let i = 0; i < n; i++) { const p = (i + 0.5) / size - 0.5, q = Math.floor(p), f = p - q; d[i] *= gain * (at(env, q) * (1 - f) + at(env, q + 1) * f); }
+  return b;
+}
+const VOICE_GAIN = 1.5;
 function trim(b) { // 音声ファイルの前後の無音を切り（あとの余韻は0.2秒残す）、音量をアプリの声にそろえる
   const d = b.getChannelData(0), loud = 0.003, r = b.sampleRate;
   let i = 0, j = d.length - 1;
   while (i < j && Math.abs(d[i]) < loud) i++;
   while (j > i && Math.abs(d[j]) < loud) j--;
   i = Math.max(0, i - Math.round(r * 0.03)); j = Math.min(d.length, j + Math.round(r * 0.2));
-  if (j - i < r * 0.1) return b; // ほとんど無音なら、そのまま
+  if (j - i < r * 0.1) return louder(b, 1); // ほとんど無音なら、そのまま
   const out = Sound.context.createBuffer(b.numberOfChannels, j - i, r);
   const top = Float32Array.from(d.subarray(i, j), (x) => x * x).sort().slice(-Math.round(r * 0.25)), rms = Math.sqrt(top.reduce((a, x) => a + x, 0) / top.length);
-  const gain = Math.min(0.2 / rms, 0.95 / Math.sqrt(top[top.length - 1])); // 音割れしない範囲で
-  for (let c = 0; c < b.numberOfChannels; c++) out.copyToChannel(b.getChannelData(c).subarray(i, j).map((x) => x * gain), c);
-  return out;
+  const gain = Math.min(0.2 / rms, 4) * VOICE_GAIN;
+  for (let c = 0; c < b.numberOfChannels; c++) out.copyToChannel(b.getChannelData(c).subarray(i, j), c);
+  return louder(out, gain);
 }
 const clips = new Map();
 let stopClip = () => {};
@@ -80,7 +92,7 @@ function clip(text, rate) {
   if (!clips.has(key)) {
     if (clips.size > 150) clips.clear();
     const p = fetch('api/say', { method: 'POST', body: JSON.stringify({ text, rate }), signal: AbortSignal.timeout?.(6000) })
-      .then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && Sound.context.decodeAudioData(b))
+      .then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => b && Sound.context.decodeAudioData(b)).then((b) => b && louder(b, VOICE_GAIN))
       .catch(() => { clips.delete(key); return null; });
     clips.set(key, p);
   }
@@ -98,7 +110,7 @@ async function say(...parts) {
     if (id !== sayId) return;
     if (c && Sound.context.state === 'running') await new Promise((done) => {
       stopClip = Sound.speak(c, done);
-      setTimeout(done, c.duration * 1000 + 800);
+      setTimeout(() => { if (id === sayId) stopClip(); done(); }, c.duration * 1000 + 800); // 音が遅れている端末で、次の声と重ならないように止める
     });
     else if (synth) await new Promise((done) => {
       const u = say.keep = new SpeechSynthesisUtterance(text); // 参照を残さないと途中で止まるブラウザがある
