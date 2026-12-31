@@ -90,8 +90,8 @@ legend{font-weight:700;padding:0 0 8px}
 .panel img{width:100%;max-height:34vh;object-fit:contain;border-radius:12px;background:#e9dcc0;display:block}
 .mark{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .mark button{font-size:30px;line-height:1;min-height:56px;background:#efe2c4;color:#8a7566}
-.mark [data-mark="1"][aria-pressed=true]{background:#2f9e5b;color:#fff}
-.mark [data-mark="0"][aria-pressed=true]{background:#d42b3f;color:#fff}
+.mark :is([data-mark="1"],[data-to="1"])[aria-pressed=true]{background:#2f9e5b;color:#fff}
+.mark :is([data-mark="0"],[data-to="0"])[aria-pressed=true]{background:#d42b3f;color:#fff}
 
 /* タイピング */
 .type{position:relative;display:block;background:#fff;border-radius:12px;padding:18px 12px;min-height:104px}
@@ -274,6 +274,7 @@ html:lang(zh-HK) body{font-family:"PingFang HK","Microsoft JhengHei","Noto Sans 
 .panel:has(.type).k-type.off{opacity:1}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .seg button{background:#efe2c4;padding:6px}
+.seg i{font-style:normal}
 .seg [aria-pressed=true]{background:var(--ink);color:#fff}
 .compete .remote .seg [aria-pressed=true],.compete .remote .acts .ent{color:#fff}
 .remote .acts .ent{min-height:54px;font-size:18px}
@@ -313,6 +314,17 @@ html:lang(zh-HK) body{font-family:"PingFang HK","Microsoft JhengHei","Noto Sans 
 .review{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:10px}
 .review button{color:var(--ink);text-align:start;font-weight:400;font-size:14px}
 .review strong{display:block;font:700 24px/1.2 var(--word)}
+.fix{background:#fff6;border-radius:14px}
+.compete .fix{background:#ffffff1f}
+.fix summary{padding:14px 18px;font-weight:700;cursor:pointer;border-radius:14px}
+.fix summary:focus-visible{outline:4px solid #1b6fe0}
+.fix>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;padding:4px 14px 14px}
+.fix>div>div{background:var(--paper);color:var(--ink);border-radius:14px;border-top:8px solid var(--c);padding:10px;display:grid;gap:8px;align-content:start}
+.fix p{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.fix strong{font:700 24px/1.2 var(--word);direction:ltr}
+.fix b{color:var(--c);unicode-bidi:isolate}
+.fix img{width:100%;border-radius:10px;background:#fff}
+.compete .result .fix .mark button{color:#8a7566}.compete .result .fix .mark [aria-pressed=true]{color:#fff}
 .center{justify-content:center}
 .compete .result .row button{color:var(--ink)}
 
@@ -404,3 +416,52 @@ dialog button{background:#f3e2b5}
   .game.enter .stage,.game.enter .panels{animation:enter .45s cubic-bezier(.2,.8,.3,1)}
   @keyframes enter{0%{transform:translateX(60vw);opacity:0}}
 }
+
+/* リモコンの手書き・スマホ横：書く欄を画面の高さいっぱいに広げ、ボタンは右の列にまとめる */
+@media(orientation:landscape) and (max-height:520px){
+  .remote:has(#r-panel.k-ink:not([hidden])){width:100%;min-height:100dvh;padding:7px 10px;gap:6px 10px;grid-template:auto auto auto minmax(0,1fr)/minmax(0,1fr) clamp(132px,21vw,190px);align-content:stretch}
+  .remote:has(#r-panel.k-ink:not([hidden])) :is(header,.r-top,.seg,.acts){grid-column:2}
+  #r-panel.k-ink:not([hidden]){display:contents}
+  #r-panel.k-ink canvas{grid-area:1/1/5/2;width:min(100%,calc((100dvh - 14px)*1.7857));min-width:0;margin:auto;box-shadow:0 0 0 4px var(--c)}
+  .remote:has(#r-panel.k-ink:not([hidden])) header{min-height:44px;gap:6px;flex-wrap:wrap}
+  .remote:has(#r-panel.k-ink:not([hidden])) header b{display:none}
+  [dir=rtl] .remote:has(#r-panel.k-ink:not([hidden])){direction:ltr}
+  [dir=rtl] .remote:has(#r-panel.k-ink:not([hidden])) :is(.r-top,.seg,.acts){direction:rtl}
+  .remote:has(#r-panel.k-ink:not([hidden])) header span{margin-inline-start:0;font-size:14px}
+  .remote:has(#r-panel.k-ink:not([hidden])) header button{padding:4px 10px;font-size:14px}
+  .remote:has(#r-panel.k-ink:not([hidden])) .r-top{min-height:52px;gap:8px;text-align:start;justify-content:flex-start}
+  .remote:has(#r-panel.k-ink:not([hidden])) #r-msg{font-size:18px}
+  .remote:has(#r-panel.k-ink:not([hidden])) #r-sub{font-size:14px;line-height:1.3}
+  .remote:has(#r-panel.k-ink:not([hidden])) #r-clock{width:52px;height:52px;font-size:25px}
+  .remote:has(#r-panel.k-ink:not([hidden])) .seg button{font-size:0;padding:4px}
+  .remote:has(#r-panel.k-ink:not([hidden])) .seg button i{font-size:22px}
+  #r-panel.k-ink .acts{grid-auto-flow:row;grid-template-columns:1fr 1fr;align-self:end}
+  #r-panel.k-ink .acts button{font-size:14px;min-height:44px}
+  #r-panel.k-ink .acts .ent{grid-column:1/-1;min-height:58px;font-size:18px}
+}
+@media(orientation:landscape) and (max-height:350px){.remote:has(#r-panel.k-ink:not([hidden])){row-gap:3px}#r-panel.k-ink .acts button,.remote:has(#r-panel.k-ink:not([hidden])) :is(.seg button,header button){min-height:38px;padding-block:2px}#r-panel.k-ink .acts .ent{min-height:50px}}
+
+/* 手書きのあいだは1画面に固定する（縦でも横でも、指でなぞっても画面が動かない） */
+html:has(.remote):not(:has(.k-type)),html:has(.game .panels[data-n="1"] canvas){overflow:hidden;overscroll-behavior:none}
+@media(any-pointer:coarse){
+  html:has(.remote):not(:has(.k-type)) body,html:has(.game .panels[data-n="1"] canvas) body{position:fixed;inset:0;height:auto;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  html:has(.remote):not(:has(.k-type)) body *,html:has(.game .panels[data-n="1"] canvas) body *{touch-action:none}
+  body:has(.remote):not(:has(.k-type)) #play,body:has(.game .panels[data-n="1"] canvas) #app{height:100%;min-height:0;overflow:hidden}
+  body:not(:has(.k-type)) .remote{height:100%;min-height:0!important}
+  .game:has(.panels[data-n="1"] canvas){flex:1;height:100%;min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
+  .panels[data-n="1"] canvas{width:min(100%,calc((100dvh - 158px)*2.381));margin:auto}
+  .game:has(.panels[data-n="1"] canvas) .stage{min-height:0;overflow:hidden auto;overscroll-behavior:contain}
+  .game:has(.panels[data-n="1"] canvas) .stage,.game:has(.panels[data-n="1"] canvas) .stage *{touch-action:pan-y!important}
+}
+@media(min-width:760px) and (min-height:521px){ /* タブレット：書く欄を大きくする */
+  .remote:has(.k-ink){width:min(1200px,100%)}
+  #r-panel.k-ink{max-width:none}
+  #r-panel.k-ink canvas{width:min(100%,calc((100dvh - 305px)*1.7857))}
+}
+
+/* ふりがな（ruby.js が付ける） */
+ruby{ruby-align:center;ruby-position:over}
+rt{font-size:max(.48em,9px);line-height:1.1;font-weight:700;letter-spacing:0;opacity:.85;-webkit-user-select:none;user-select:none}
+rt::before{content:attr(data-r)}
+@media(orientation:landscape) and (max-height:520px){.k-ink .seg rt{display:none}}
+.panel .r-mark{font-size:72px;margin:0}.panel .r-mark:is(.ok,.ng){width:104px;height:104px}

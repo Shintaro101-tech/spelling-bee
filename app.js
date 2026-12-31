@@ -11,8 +11,9 @@ const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { co
 const ALL = [...new Map([...LISTS.G2, ...LISTS.G3].map((x) => [x.w, x])).values()];
 
 /* ---------- 設定と にがて単語 ---------- */
-const cfg = { n: 1, names: ['', '', ''], list: 'G2', count: 10, sec: 10, trainSec: 0, pic: 'off', input: 'cam', camera: '', bgm: true, sfx: true, ...store.get('cfg', {}) };
+const cfg = { n: 1, names: ['', '', ''], list: 'G2', count: 10, sec: 15, trainSec: 0, pic: 'on', input: 'cam', camera: '', bgm: true, sfx: true, ...store.get('cfg', {}) };
 const save = () => store.set('cfg', cfg);
+if (cfg.base !== 2) { Object.assign(cfg, { base: 2, list: 'G2', count: 10, sec: 15, pic: 'on' }); save(); } // 初期設定を変えたので、前の設定が残っている端末でも一度だけそろえる
 Sound.on.bgm = cfg.bgm; Sound.on.sfx = cfg.sfx;
 const weak = store.get('weak', {}); // { 名前: [単語, ...] }
 const seatName = (i) => L(`プレイヤー${i + 1}`, `Player ${i + 1}`);
@@ -131,6 +132,14 @@ async function readImage(canvas) {
   const best = reads.filter((r) => r.text).sort((a, b) => votes(b.text) - votes(a.text) || b.text.length - a.text.length)[0];
   return { text: best?.text || '', sure: !!best && votes(best.text) > 1, all: reads.map((r) => r.text), cands: reads.flatMap((r) => r.cands), glyphs: glyphsIn(data.shapes, best?.box) };
 }
+// 画面に書いた字を読む。Macアプリの読み取りがあればそれも使い、なければブラウザの中だけで読む（ink.js）
+async function readInk(canvas) {
+  const [r, k] = await Promise.all([reader ? readImage(canvas).catch(() => null) : null, Ink.read(canvas, G.w.w).catch(() => null)]);
+  if (!k) return r;
+  if (!reader) return { text: k.text, ok: k.ok };
+  const m = judge(r, G.w.w); // 2つの読みが食いちがったら、人に聞く
+  return { ...r, text: r?.text || k.text, ok: m === null ? k.ok : k.ok === null || k.ok === m ? m : null };
+}
 function joinText(found) {
   let items = found.filter((o) => letters(o.cands[0]));
   if (!items.length) return { text: '', cands: [] };
@@ -157,6 +166,7 @@ function looksR(r, word, text) {
 // 形が似ていて機械が読みまちがえやすい組は、×と決めつけずに人に聞く
 const fold = (s) => s.replace(/cl/g, 'd').replace(/rn/g, 'm').replace(/vv/g, 'w').replace(/[il]/g, 'l');
 function judge(r, word) {
+  if (r && 'ok' in r) return r.ok;
   if (!r || !r.text) return null;
   if (r.all.includes(word)) { // l は抜けて読まれやすい。ほかの2通りで l が多く読めているなら、余分に書いた可能性がある
     const more = r.all.filter((s) => s.length > word.length && s.replace(/[il]/g, '') === word.replace(/[il]/g, ''));
@@ -296,7 +306,7 @@ function home() {
   <g class="bee"><g transform="translate(790 330) rotate(-8)">
     ${BEE}
   </g></g></g></svg></div>
-  <div class="modes"><button class="m1" data-mode="compete"><strong>${L('大会モード', "Contest")}</strong><span>${L('2回聞いて、10秒で書いて、ボードを見せる。', "Hear it twice, write it in 10 seconds, show your board.")}</span></button>
+  <div class="modes"><button class="m1" data-mode="compete"><strong>${L('大会モード', "Contest")}</strong><span>${L('2回聞いて、時間内に正しくつづる。', "Hear it twice, then spell it before time runs out.")}</span></button>
   <button class="m2" data-mode="train"><strong>${L('トレーニング', "Training")}</strong><span>${L('絵と音とヒントを使って、書けるまで練習する。', "Practice with pictures, sounds and hints until you can spell it.")}</span></button>${CAN_LINK ? `<button class="m3" data-join>📱 ${L('リモコンとして参加（番号を入れる）', "Join as a remote (enter a code)")}</button>` : ''}</div></div>`;
   Room.push();
 }
@@ -417,7 +427,8 @@ async function settle(p) { // その人の答えを決定する
   const { typed = '', lines = [] } = p.draft || {};
   paintRemote(); Room.push();
   if (!lines.length) {
-    Object.assign(p, { done: true, text: typed, ok: typed === G.w.w });
+    const kind = typed || Room.seats.find((s) => s.id === G.players[p.pi].id)?.kind === 'type';
+    Object.assign(p, { done: true, text: typed, ok: typed === G.w.w, byKey: !!kind });
     Sound.sfx('tap');
     if (G.panels.every((x) => x.done)) toJudge();
     return;
@@ -425,7 +436,7 @@ async function settle(p) { // その人の答えを決定する
   const c = Object.assign(document.createElement('canvas'), { width: INK.w, height: INK.h }), x = c.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); drawInk(c, lines);
   p.ink = true;
-  const r = reader ? await readImage(c).catch(() => null) : null;
+  const r = await readInk(c);
   if (G?.panels.includes(p)) lock(p, c, r);
 }
 function timeUp(t) { // 端末に「時間です」と伝え、最後の答えが届くのを少しだけ待つ
@@ -533,8 +544,9 @@ function start(mode, words) {
     mode, cam: usesCam(), typing: inputMode() === 'type', remote, i: -1, tok: 0,
     queue: pool.slice(0, words ? pool.length : cfg.count).map((w) => ({ w, who: [...Array(n).keys()] })),
     players: Array.from({ length: n }, (_, i) => ({ name: remote ? Room.name(i) : nameOf(i), id: remote ? seats[i].id : '', ok: 0, asked: 0 })),
-    missed: new Map(),
+    missed: new Map(), log: [], // log: 1回目の答えの記録。結果の画面で○×を直すときに使う
   };
+  Ruby.setNames(G.players.map((p) => p.name));
   document.body.className = mode;
   Sound.sfx('start');
   next();
@@ -628,7 +640,7 @@ function paintType(focus) { // 画面全体を書き直すとタッチ用キー�
 function setTyped(p, text) { p.typed = text.toLowerCase().replace(/[^a-z]/g, '').slice(0, 16); paintType(); }
 function lockTyped(p) {
   if (!p || p.done) return;
-  Object.assign(p, { done: true, text: p.typed, ok: p.typed === G.w.w });
+  Object.assign(p, { done: true, text: p.typed, ok: p.typed === G.w.w, byKey: true }); // byKey: タイピングの答え。読みまちがいがないので、○×は直せない
   G.lockedAt = Date.now();
   Sound.sfx('tap');
   if (!turn()) return toJudge();
@@ -699,7 +711,7 @@ async function lockInk(p) { // 指で書いた字を決定する
   c.width = src.width; c.height = src.height;
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(src, 0, 0);
   src.closest('.panel').classList.add('done');
-  const r = p.ink && reader ? await readImage(c).catch(() => null) : null;
+  const r = p.ink ? await readInk(c) : null;
   if (!G || !G.panels.includes(p)) return;
   lock(p, c, r);
 }
@@ -752,10 +764,27 @@ function record() { // 1回目の結果だけを点数にする
     const pl = G.players[p.pi], ok = p.ok && !G.hint;
     pl.asked++; if (ok) pl.ok++;
     markWeak(pl.name, G.w.w, !ok);
+    G.log.push({ pi: p.pi, w: G.w, ok, img: p.img });
     if (!ok) { G.missed.set(G.w.w, G.w); retry.push(p.pi); }
   }
   if (training() && retry.length) G.queue.push({ w: G.w, who: retry, again: true });
 }
+
+function fix(k, ok) { // 結果の画面で、○×を直す。点数・まちがえた単語・にがての記録もいっしょに直す
+  const e = G.log[k];
+  if (e.ok === ok) return;
+  e.ok = ok;
+  G.players[e.pi].ok += ok ? 1 : -1;
+  markWeak(G.players[e.pi].name, e.w.w, !ok);
+  G.missed = new Map(G.log.filter((x) => !x.ok).map((x) => [x.w.w, x.w]));
+  Sound.sfx(ok ? 'yay' : 'bad');
+  result(true);
+  $(`[data-fix="${k}"][data-to="${+ok}"]`).focus({ preventScroll: true });
+}
+const fixHTML = (open) => { // 手書きの答えだけを並べる（タイピングは読みまちがいがない）
+  const items = G.log.map((e, k) => ({ ...e, k })).filter((e) => e.img);
+  return !items.length ? '' : `<details class="fix" ${open ? 'open' : ''}><summary>${L('手書きの答えを見直す（○×を直せます）', "Check the handwriting (you can change ○ or ×)")}</summary><div>${items.map((e) => `<div class="p${e.pi}"><p><strong>${e.w.w}</strong>${G.players.length > 1 ? `<b>${esc(G.players[e.pi].name)}</b>` : ''}</p><img src="${e.img}" alt="${L('書いた文字', "What was written")}"><div class="mark"><button data-fix="${e.k}" data-to="1" aria-pressed="${e.ok}" aria-label="${L('正解にする', "Mark as correct")}">○</button><button data-fix="${e.k}" data-to="0" aria-pressed="${!e.ok}" aria-label="${L('まちがいにする', "Mark as wrong")}">×</button></div></div>`).join('')}</div></details>`;
+};
 
 /* ---------- ゲームの画面 ---------- */
 function picture(x) {
@@ -800,7 +829,7 @@ function panelsHTML() {
   const head = (p) => `<div class="who"><b>${esc(G.players[p.pi].name)}</b><span>${L(`${G.players[p.pi].ok}問 正解`, `${G.players[p.pi].ok} correct`)}</span></div>`;
   if (G.phase === 'judge') return G.panels.map((p) => `<div class="panel p${p.pi}">${head(p)}${p.img ? `<img src="${p.img}" alt="${L('書いた文字', "What was written")}">` : p.text ? '' : `<p class="blank">${L('こたえが ありません', "No answer")}</p>`}
     ${p.text ? `<div class="cells" style="--k:${Math.max(p.text.length, 5)}">${p.ok ? [...G.w.w].map((c) => `<b class="ok">${c}</b>`).join('') : boxes(p.text, G.w.w)}</div>` : ''}
-    <div class="mark"><button data-mark="1" data-pi="${p.pi}" aria-pressed="${p.ok === true}" aria-label="${L('正解にする', "Mark as correct")}">○</button><button data-mark="0" data-pi="${p.pi}" aria-pressed="${p.ok === false}" aria-label="${L('まちがいにする', "Mark as wrong")}">×</button></div></div>`).join('');
+    ${p.byKey ? `<p class="r-mark ${p.ok ? 'ok' : 'ng'}" role="img" aria-label="${p.ok ? L('せいかい！', "Correct!") : L('おしい！', "So close!")}">${p.ok ? '○' : '×'}</p>` : `<div class="mark"><button data-mark="1" data-pi="${p.pi}" aria-pressed="${p.ok === true}" aria-label="${L('正解にする', "Mark as correct")}">○</button><button data-mark="0" data-pi="${p.pi}" aria-pressed="${p.ok === false}" aria-label="${L('まちがいにする', "Mark as wrong")}">×</button></div>`}</div>`).join('');
   if (G.cam) return '';
   if (G.remote) return G.panels.map((p) => { const [e, t] = remoteState(p); return `<div class="panel p${p.pi} ${p.done || p.sent ? 'done' : ''}">${head(p)}<p class="far"><i aria-hidden="true">${e}</i>${t}</p></div>`; }).join('') + (G.phase === 'write' ? `<p class="force"><button data-force>${L('待たずに、いまの答えで決める', "Do not wait: use the answers so far")}</button></p>` : '');
   // タッチ画面だけ入力欄を置く。type=email は、英字キーボードを出して、つづりの候補や自動修正を出さないため
@@ -817,13 +846,23 @@ function draw() {
   if (G.phase === 'show') { mountCam($('.cam'), G.players); G.players.forEach((_, i) => { if (!G.panels.some((p) => p.pi === i)) $(`[data-f="${i}"]`).hidden = true; }); G.panels.forEach(drawFrame); }
   G.enter = false;
   if (G.remote) Room.push();
-  scrollTo(0, 0);
+  fitStage(); scrollTo(0, 0);
 }
-function drawStage() { $('.stage').innerHTML = stageHTML(); const s = $('.game'); s.classList.remove('listen', 'write'); s.classList.add(G.phase); if (G.remote) { paintRemote(); Room.push(); } }
+function fitStage() { // 1画面に固定しているときは、問題の部分が入りきるまで少しずつ縮める
+  const s = $('.game .stage');
+  if (!s) return;
+  Ruby.run(app); // ふりがなの分の高さも入れて測る
+  s.style.zoom = '';
+  if (getComputedStyle(document.body).position !== 'fixed') return;
+  for (let z = 0.95; z > 0.5 && s.scrollHeight > s.clientHeight + 1; z -= 0.05) s.style.zoom = z;
+}
+addEventListener('resize', fitStage);
+function drawStage() { $('.stage').innerHTML = stageHTML(); fitStage(); const s = $('.game'); s.classList.remove('listen', 'write'); s.classList.add(G.phase); if (G.remote) { paintRemote(); Room.push(); } }
 
 /* ---------- けっか ---------- */
-function result() {
-  go('end'); hush(); closeCam();
+function result(again) { // again: ○×を直したので、画面だけ作り直す
+  if (!again) { go('end'); hush(); closeCam(); }
+  const y = scrollY;
   const ps = G.players.map((p, i) => ({ ...p, i })), top = Math.max(...ps.map((p) => p.ok));
   const win = ps.filter((p) => p.ok === top);
   const title = ps.length === 1 ? (top === ps[0].asked ? L('全問正解！', "Perfect score!") : L('おつかれさま！', "Well done!")) : training() ? L('みんな おつかれさま！', "Well done, everyone!")
@@ -833,7 +872,9 @@ function result() {
   app.innerHTML = `<section class="result"><h1>${title}</h1>
   <div class="podium">${ps.map((p) => `<div class="p${p.i}" style="--h:${130 + 110 * (p.ok / (p.asked || 1))}px">${esc(p.name)}<strong>${p.ok} / ${p.asked}</strong>${training() ? L('一発で正解', "right first time") : L('正解', "correct")}</div>`).join('')}</div>
   ${miss.length ? `<div><h2>${L('まちがえた単語（おすと音が出ます）', "Words to practice (tap to hear)")}</h2><div class="review">${miss.map((x) => `<button data-review="${x.w}"><strong>${x.w}</strong>${esc(mean(x))}</button>`).join('')}</div></div>` : ''}
+  ${fixHTML(again)}
   <div class="row center">${miss.length ? `<button class="go" data-retrain>${L('この単語をトレーニング', "Train these words")}</button>` : ''}<button data-again>${L('もういちど', "Play again")}</button><button data-home>${L('ホームへ', "Home")}</button></div></section>`;
+  if (again) return scrollTo(0, y);
   Sound.music(null);
   const great = top && (!training() || ps.every((p) => p.ok === p.asked));
   Sound.sfx(great ? 'win' : 'end');
@@ -868,6 +909,12 @@ for (const n of ['pointerup', 'pointercancel']) app.addEventListener(n, (e) => s
 
 /* ---------- ボタン ---------- */
 document.addEventListener('pointerdown', () => Sound.unlock(), true);
+// 手書きのあいだ（style.css で body を固定している）は、iPhone の引っぱりスクロールも止める
+document.addEventListener('touchmove', (e) => {
+  if (getComputedStyle(document.body).position !== 'fixed') return;
+  const s = e.target.closest?.('.stage');
+  if (!(s && s.scrollHeight > s.clientHeight + 1)) e.preventDefault();
+}, { passive: false });
 document.addEventListener('keydown', () => Sound.unlock(), true);
 // iPhone・iPad は、最初のタップの中で一度音を出しておかないと、あとの読み上げと音楽が鳴らない
 document.addEventListener('click', () => Sound.unlock(), true);
@@ -934,6 +981,7 @@ app.addEventListener('click', async (e) => {
     if (!p.ok) { Party.clear(); Sound.sfx('bad'); }
     else if (!was) { Sound.sfx('yay'); Party.correct([p.pi], G.panels.every((x) => x.ok)); }
   }
+  else if (d.fix) fix(+d.fix, d.to === '1');
   else if (has('reveal')) { G.reveal = true; draw(); sayAnswer(); }
   else if (has('retry')) { record(); G.reveal = false; G.panels = G.panels.filter((p) => !p.ok).map((p) => fresh(p.pi)); write(); }
   else if (has('next')) { hush(); record(); next(); }

@@ -17,7 +17,7 @@ function startPlayer(code, Party) {
   function form(note = '') {
     const kind = me.kind || (touch ? 'ink' : 'type');
     root.innerHTML = `<form class="join">${langButtons()}<h1>${L('リモコンで参加', "Join as a remote")}</h1>${note ? `<p class="warn" role="alert">${note}</p>` : ''}
-    <label>${L('親機に出ている番号', "Code on the main screen")}<input id="j-code" inputmode="numeric" autocomplete="off" maxlength="7" required value="${esc(code)}" placeholder="${L('6けたの数字', "6 digits")}"></label>
+    <label>${L('親機に出ている番号', "Code on the main screen")}<input id="j-code" inputmode="numeric" autocomplete="off" maxlength="7" required value="${esc(code)}" placeholder="${L('6けたのすうじ', "6 digits")}"></label>
     <label>${L('なまえ', "Name")}<input id="j-name" maxlength="10" autocomplete="off" value="${esc(me.name)}" placeholder="${L('プレイヤー', "Player")}"></label>
     <fieldset><legend>${L('答えかた（あとで変えられます）', "How will you answer? (you can change it later)")}</legend><div class="kinds">${kinds().map(([k, e, t]) => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span><i aria-hidden="true">${e}</i>${t}</span></label>`).join('')}</div></fieldset>
     <button class="go">${L('参加する', "Join")}</button><button type="button" data-leave>${L('やめる', "Leave")}</button></form>`;
@@ -58,7 +58,7 @@ function startPlayer(code, Party) {
   function build() {
     root.innerHTML = `<section class="remote"><header><b id="r-name"></b><span id="r-no"></span><button data-leave>${L('やめる', "Leave")}</button></header>
     <div class="r-top" aria-live="polite"><b id="r-clock" hidden></b><div><p id="r-msg"></p><p id="r-sub"></p></div></div>
-    <div class="panel p0" id="r-panel"><div class="seg" role="group" aria-label="${L('答えかた', "How to answer")}">${kinds().map(([k, e, t]) => `<button data-kind="${k}">${e} ${t}</button>`).join('')}</div>
+    <div class="panel p0" id="r-panel"><div class="seg" role="group" aria-label="${L('答えかた', "How to answer")}">${kinds().map(([k, e, t]) => `<button data-kind="${k}" aria-label="${t}"><i aria-hidden="true">${e}</i> ${t}</button>`).join('')}</div>
     <label class="type"><span class="cells"></span><input type="email" ${touch ? '' : 'hidden disabled'} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" maxlength="16" aria-label="${L('ここにつづりを打つ', "Type the spelling here")}"></label>
     <canvas id="r-pad" width="${INK.w}" height="${INK.h}" aria-label="${L('ここに書く', "Write here")}"></canvas>
     <div class="acts"><button data-undo>${L('1つ もどす', "Undo")}</button><button data-clear>${L('ぜんぶ消す', "Clear")}</button><button class="ent" data-send>${L('できた！', "Done!")}</button></div></div>
@@ -87,7 +87,7 @@ function startPlayer(code, Party) {
   function paint() {
     if (!root.querySelector('.remote')) return;
     const v = view, on = open(), play = v.phase === 'write' || v.phase === 'listen';
-    document.body.className = v.mode || '';
+    document.body.className = v.mode || ''; Ruby.setNames([v.name, me.name, ...(v.win || [])]);
     $('#r-name').textContent = v.name || me.name || L('プレイヤー', "Player");
     $('#r-no').textContent = v.no ? `${v.no} / ${v.total}` : '';
     $('#r-panel').className = `panel p${v.pi || 0} k-${me.kind} ${on ? 'on' : 'off'} ${v.phase}`;
