@@ -63,8 +63,17 @@ function makeQuest(api) {
   const level = () => { const c = combo(); return c && c % 5 === 0 ? 3 : c >= 3 ? 2 : 1; };
   const moves = () => ['', L('ハチの一刺し！', 'Bee sting!'), L('必殺技！', 'Special move!'), L('女王バチの一撃！', "Queen Bee's strike!")][level()];
   const done = () => G().i >= G().queue.length;
-  const ending = () => { const d = done(); return { done: d || !fight(), win: d && (!fight() || (hearts() > 0 && (!big() || G().log.filter((e) => !e.ok).length <= spare()))) }; };
-  const keep = (end = { done: false, win: false }) => G().players.forEach((p, i) => save(api.key(p.name), apply(Q().before[i], G().log.filter((e) => e.pi === i), Q(), end)));
+  const ending = () => { const d = done(); return { done: true, // ハートがなくなって終わっても、きょうのバトルはしたことにする
+    win: d && (!fight() || (hearts() > 0 && (!big() || G().log.filter((e) => !e.ok).length <= spare()))) }; };
+  const keep = (end = { done: false, win: false }) => {
+    const g = G(), keys = g.players.map((p) => api.key(p.name));
+    keys.forEach((k, i) => {
+      if (keys.indexOf(k) !== i) return;
+      const mine = g.log.filter((e) => keys[e.pi] === k), best = new Map(); // 同じ名前の人がいたら記録は1つにまとめ、だれかが正解していれば正解にする
+      for (const e of mine) if (!best.has(e.i) || e.ok && !best.get(e.i).ok) best.set(e.i, e);
+      save(k, apply(Q().before[i], [...best.values()], Q(), end));
+    });
+  };
 
   function queue(spec, ss, n) {
     const who = [...Array(n).keys()], st = STAGES[spec.stage], item = (w, step) => ({ w: wordOf(w), who, step });

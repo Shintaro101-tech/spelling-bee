@@ -366,7 +366,10 @@ function begin(mode, words) {
   if (mode === 'quest') { // words は、地図でえらんだバトル。まだなら、先に地図を開く
     if (inputMode() === 'remote') return Room.seats.some((s) => s.on) && words ? start(mode, words) : lobby(mode, words);
     if (!words) return Quest.map();
-    if (usesCam() && camReady) return openCam().then(() => (stream ? start(mode, words) : cameraCheck(mode, words)), () => cameraCheck(mode, words));
+    if (usesCam() && camReady) {
+      const at = app.firstElementChild, here = (f) => () => { if (app.firstElementChild === at) f(); else if (!G && !checking) closeCam(); }; // 待つ間に画面が変わっていたら、始めない
+      return openCam().then(here(() => (stream ? start(mode, words) : cameraCheck(mode, words))), here(() => cameraCheck(mode, words)));
+    }
   }
   inputMode() === 'remote' ? lobby(mode, words) : usesCam() ? cameraCheck(mode, words) : start(mode, words);
 }
@@ -375,7 +378,7 @@ let camReady = false; // 一度カメラの準備ができたら、ぼうけん�
 /* ---------- それぞれの端末で答える（QRコードで参加） ---------- */
 // 進行と判定はすべてこの画面（親機）が持ち、端末には「いまの場面」だけを送る。答えの単語は、答え合わせまで送らない
 const Room = {
-  code: '', link: null, on: false, seats: [], ask: 0, // seats: [{ id, name, kind, on }]
+  code: '', link: null, on: false, seats: [], ask: Date.now(), // seats: [{ id, no, name, kind, on }]。ask は問題の通し番号（読み込み直しても、前と同じ番号にならない）
   open() {
     if (this.link) return;
     const old = session.get('room') || { code: String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), key: randomKey() };
@@ -393,7 +396,7 @@ const Room = {
         const gone = this.seats.findIndex((x) => !x.on); // いなくなった人の席は、ゆずる（あそんでいる途中はそのまま）
         if (!G?.remote && this.seats.length >= cfg.n && gone >= 0) this.seats.splice(gone, 1);
         if (G?.remote && G.phase !== 'end' || this.seats.length >= cfg.n) return this.link?.send({ to: id, m: { t: 'full' } });
-        this.seats.push(s = { id }); Sound.sfx('tap');
+        this.seats.push(s = { id, no: this.number(id) }); Sound.sfx('tap');
       }
       s.name = String(m.name || '').trim().slice(0, 10); s.kind = m.kind === 'type' ? 'type' : 'ink'; s.on = true; s.seen = '';
       changed();
@@ -401,7 +404,14 @@ const Room = {
     else if (m.t === 'off') { s.on = false; changed(); }
     else if (m.t === 'ans') answered(s, m);
   },
-  name(i) { return this.seats[i].name || seatName(i); },
+  name(i) { return this.seats[i].name || seatName(this.seats[i].no); },
+  number(id) { // 名前のない端末の番号。だれかが抜けても、読み込み直しても、変わらない
+    const nos = session.get('nos') || {}, used = this.seats.map((s) => s.no);
+    let no = nos[id] ?? 0;
+    if (used.includes(no)) for (no = 0; used.includes(no);) no++;
+    session.set('nos', { ...nos, [id]: no });
+    return no;
+  },
   drop(id) { this.link?.send({ to: id, m: { t: 'bye' } }); this.seats = this.seats.filter((s) => s.id !== id); changed(); },
   push() { for (const s of this.seats) if (s.on) this.link?.send({ to: s.id, m: { t: 'view', v: viewFor(s) } }); },
 };
@@ -887,7 +897,7 @@ function fitStage() { // 1画面に固定しているときは、問題の部分
   for (let z = 0.95; z > 0.5 && s.scrollHeight > s.clientHeight + 1; z -= 0.05) s.style.zoom = z;
 }
 addEventListener('resize', fitStage);
-function drawStage() { $('.stage').innerHTML = stageHTML(); fitStage(); const s = $('.game'); s.classList.remove('listen', 'write'); s.classList.add(G.phase); if (G.remote) { paintRemote(); Room.push(); } }
+function drawStage() { if (!$('.stage')) return; $('.stage').innerHTML = stageHTML(); fitStage(); const s = $('.game'); s.classList.remove('listen', 'write'); s.classList.add(G.phase); if (G.remote) { paintRemote(); Room.push(); } }
 
 /* ---------- けっか ---------- */
 function result(again) { // again: ○×を直したので、画面だけ作り直す
@@ -975,7 +985,7 @@ app.addEventListener('click', async (e) => {
   if (d.snd) { cfg[d.snd] = !cfg[d.snd]; save(); Sound.set(d.snd, cfg[d.snd]); b.parentElement.outerHTML = soundButtons(); return; }
   if (has('mode') || has('home') || has('hint') || has('wipe') || has('rescan')) Sound.sfx(has('hint') ? 'hint' : 'tap');
   if (has('update')) update(b);
-  else if (d.mode) { reader = await ping(); setup(d.mode); }
+  else if (d.mode) { reader = await ping(); if (b.isConnected) setup(d.mode); } // 2回押されても、あとから画面を上書きしない
   else if (has('home')) home();
   else if (has('quit')) $('#quit').showModal();
   else if (has('rescan')) cameraCheck(checkFor.mode, checkFor.words);
@@ -1019,7 +1029,11 @@ app.addEventListener('click', async (e) => {
   else if (has('retry')) { record(); G.reveal = false; G.panels = G.panels.filter((p) => !p.ok).map((p) => fresh(p.pi)); write(); }
   else if (has('next')) { hush(); record(); G.quest && Quest.over() ? result() : next(); }
   else if (has('heal')) { hush(); record(); G.healing = true; G.panels = G.panels.filter((p) => !p.ok).map((p) => fresh(p.pi)); write(); }
-  else if (has('resume')) next();
+  else if (has('resume')) { // 結果の画面でカメラは止まっているので、もう一度つなぐ
+    const g = G; b.disabled = true;
+    if (g.cam && !stream) { try { await openCam(); } catch { closeCam(); } if (G !== g || !b.isConnected) { if (!G) closeCam(); return; } }
+    next();
+  }
   else if (d.say === 'word') say([G.w.w, 0.85]);
   else if (d.say === 'slow') say([G.w.w, 0.45]);
   else if (d.say === 'ex') say([G.w.ex, 0.85]);

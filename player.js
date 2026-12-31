@@ -66,7 +66,12 @@ function startPlayer(code, Party) {
     redraw(); paint();
   }
   const open = () => view.phase === 'write' && !view.done && !sent;
-  const answer = () => (me.kind === 'type' ? { kind: 'type', typed } : { kind: 'ink', lines });
+  const answer = () => (me.kind === 'type' ? { kind: 'type', typed } : { kind: 'ink', lines: light(lines) });
+  function light(ls) { // 中継サーバーは大きすぎる手書きを受け取らないので、点を1つおきに減らして送る
+    ls = ls.slice(0, 200);
+    while (JSON.stringify(ls).length > 60000) ls = ls.map((l) => l.filter((_, i) => i % 4 < 2 || i >= l.length - 2));
+    return ls;
+  }
   const empty = () => (me.kind === 'type' ? !typed : !lines.length);
   const post = (final) => link?.send({ t: 'ans', q, final, ...answer() });
   function finish() { if (!open() || !root.querySelector('.remote')) return; endStroke(); sent = answer(); post(true); paint(); }
