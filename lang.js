@@ -1,6 +1,6 @@
 // 表示の言語。日本語と英語はコードの中に、ほかの言語は i18n.js にある
 const LANGS = [ // [記号, 選ぶときの名前, html の lang]
-  ['ja', '日本語'], ['en', 'English'], ['zh', '普通话（简体中文）', 'zh-CN'], ['yue', '粵語（廣東話）', 'zh-HK'], ['ko', '한국어'],
+  ['ja', '日本語'], ['en', 'English'], ['zh', '普通话（简体）', 'zh-CN'], ['yue', '粵語（繁體）', 'zh-HK'], ['ko', '한국어'],
   ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['pt', 'Português'], ['cs', 'Čeština'], ['ru', 'Русский'],
   ['ar', 'العربية'], ['he', 'עברית'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['ms', 'Bahasa Melayu'], ['fil', 'Filipino'], ['fj', 'Vosa Vakaviti'],
 ];
@@ -41,7 +41,8 @@ function meanOf(v) {
 // 名前を付けていない人の「プレイヤー1」などを、どの言語でも見分ける
 const SEATS = ['プレイヤー{0}', ...UI.find((r) => r[0] === 'Player {0}')];
 const seatNo = (name) => { for (const s of SEATS) { const [a, b] = s.split('{0}'); if (name.startsWith(a) && name.endsWith(b)) { const n = name.slice(a.length, name.length - b.length); if (/^[123]$/.test(n)) return +n; } } return 0; };
-const langButtons = () => `<label class="lang"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-7 6-7 13 0 19M12 2.5c7 6 7 13 0 19"/></svg><select data-langs aria-label="${LANG === 'en' ? 'Language' : `${L('言語', 'Language')} / Language`}">${LANGS.map(([k, t, h]) => `<option value="${k}" lang="${h || k}" ${LANG === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const nameWide = () => [...LANGS.find((l) => l[0] === LANG)[1]].reduce((n, c) => n + (c > '\u3000' ? 1.02 : /[\u0900-\u0dff]/.test(c) ? 0.8 : 0.64), 0); // 選んだ名前の幅のめやす（文字の大きさを1とする）
+const langButtons = () => `<label class="lang" style="--w:${nameWide().toFixed(1)}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-7 6-7 13 0 19M12 2.5c7 6 7 13 0 19"/></svg><select data-langs aria-label="${LANG === 'en' ? 'Language' : `${L('言語', 'Language')} / Language`}">${LANGS.map(([k, t, h]) => `<option value="${k}" lang="${h || k}" ${LANG === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
 function setLang(v) {
   if (v) { LANG = v; try { localStorage.setItem('bee.lang', v); } catch {} }
   document.documentElement.lang = LANGS.find((l) => l[0] === LANG)[2] || LANG;

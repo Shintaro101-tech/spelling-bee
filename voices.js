@@ -90,6 +90,7 @@ const VOICES = {
   'people': 'people.mp3',
   'pipe': 'pipe.mp3',
   'protein': 'protein.mp3',
+  'proud': 'proud.mp3',
   'question': 'question.mp3',
   'rake': 'rake.mp3',
   'record': 'record.mp3',

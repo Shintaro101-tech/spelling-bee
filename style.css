@@ -161,7 +161,9 @@ legend{font-weight:700;padding:0 0 8px}
 /* 言語 */
 .lang{position:relative;display:inline-flex;align-items:center;background:#fffc;border-radius:14px;color:var(--ink);max-width:100%}
 .lang svg{position:absolute;inset:auto;inset-inline-start:12px;width:20px;height:20px;pointer-events:none}
-.lang select{font:inherit;font-size:15px;font-weight:700;color:inherit;min-height:44px;border:0;border-radius:14px;background:none;padding:4px 10px;padding-inline-start:40px;max-width:100%;cursor:pointer}
+/* Safari は標準の見た目の select だと余白を無視して、文字が地球の絵に重なる。自前の見た目にして、余白と矢印を自分で置く */
+.lang::after{content:'';position:absolute;inset-inline-end:14px;top:50%;width:7px;height:7px;border:solid;border-width:0 2.5px 2.5px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.lang select{-webkit-appearance:none;appearance:none;font:inherit;font-size:15px;font-weight:700;color:inherit;min-height:44px;border:0;border-radius:14px;background:none;padding:4px 10px;padding-inline:40px 32px;text-overflow:ellipsis;width:calc(var(--w)*1em + 74px);max-width:100%;cursor:pointer}
 .lang select:focus-visible{outline:4px solid #1b6fe0;outline-offset:2px}
 .tools{position:absolute;z-index:1;left:12px;top:10px;display:flex;flex-wrap:wrap;gap:6px;max-width:min(560px,calc(100% - 24px))}
 .poster .upd{display:flex;align-items:center;gap:8px;background:#fffc;font-size:15px;line-height:1.2;padding:4px 14px;text-align:start}
@@ -170,7 +172,7 @@ legend{font-weight:700;padding:0 0 8px}
 .upd.busy svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 .join .lang{justify-self:start}
-@media(max-width:640px),(orientation:landscape) and (max-height:520px){.tools{top:62px}.tools .lang{flex:0 1 auto;max-width:176px}}
+@media(max-width:640px),(orientation:landscape) and (max-height:520px){.tools{top:62px}.tools .lang{flex:0 1 auto}}
 html:not(:lang(ja)) .info .ja{font-size:clamp(17px,2.4vw,23px)}
 .snd button{white-space:nowrap}
 @media(min-width:641px) and (min-height:521px){.can-full:not(:lang(ja)){--fs:136px}html:not(:lang(ja)) #full{width:128px;line-height:1.25}html:lang(en) #full{white-space:nowrap}}
@@ -465,3 +467,4 @@ rt{font-size:max(.48em,9px);line-height:1.1;font-weight:700;letter-spacing:0;opa
 rt::before{content:attr(data-r)}
 @media(orientation:landscape) and (max-height:520px){.k-ink .seg rt{display:none}}
 .panel .r-mark{font-size:72px;margin:0}.panel .r-mark:is(.ok,.ng){width:104px;height:104px}
+@media(max-width:350px){.lang select,.poster .upd{font-size:12px}.poster .upd{padding-inline:8px;gap:5px}.lang select{padding-inline:34px 26px;width:calc(var(--w)*1em + 62px)}.tools{gap:4px;left:8px;max-width:calc(100% - 12px)}}
