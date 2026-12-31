@@ -321,8 +321,8 @@ function home() {
   <g class="bee"><g transform="translate(790 330) rotate(-8)">
     ${BEE}
   </g></g></g></svg></div>
-  <div class="modes"><button class="m0" data-mode="quest"><strong>${L('ハチの巣ぼうけん', "Hive Quest")}</strong><span>${L('虫たちとたたかって、127の言葉をぜんぶおぼえる。', "Battle the bugs and learn all 127 words.")}</span></button><button class="m1" data-mode="compete"><strong>${L('大会モード', "Contest")}</strong><span>${L('2回聞いて、時間内に正しくつづる。', "Hear it twice, then spell it before time runs out.")}</span></button>
-  <button class="m2" data-mode="train"><strong>${L('トレーニング', "Training")}</strong><span>${L('絵と音とヒントを使って、書けるまで練習する。', "Practice with pictures, sounds and hints until you can spell it.")}</span></button>${CAN_LINK ? `<button class="m3" data-join>📱 ${L('リモコンとして参加（番号を入れる）', "Join as a remote (enter a code)")}</button>` : ''}</div></div>`;
+  <div class="modes"><button class="m1" data-mode="compete"><strong>${L('大会モード', "Contest")}</strong><span>${L('2回聞いて、時間内に正しくつづる。', "Hear it twice, then spell it before time runs out.")}</span></button>
+  <button class="m2" data-mode="train"><strong>${L('トレーニング', "Training")}</strong><span>${L('絵と音とヒントを使って、書けるまで練習する。', "Practice with pictures, sounds and hints until you can spell it.")}</span></button><button class="m0" data-mode="quest"><strong>${L('ハチの巣ぼうけん', "Hive Quest")}</strong><span>${L('虫たちとたたかって、127の言葉をぜんぶおぼえる。', "Battle the bugs and learn all 127 words.")}</span></button>${CAN_LINK ? `<button class="m3" data-join>📱 ${L('リモコンとして参加（番号を入れる）', "Join as a remote (enter a code)")}</button>` : ''}</div></div>`;
   Room.push();
 }
 

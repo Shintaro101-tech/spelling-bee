@@ -596,3 +596,4 @@ rt::before{content:attr(data-r)}
   .quest .stage .call{font-size:18px}.quest .auto{flex-wrap:nowrap;font-size:12px;gap:6px}.quest .auto b{font-size:20px}.quest .auto .lane{min-width:20px;margin-inline-start:14px}.quest .auto .lane svg{width:44px}.quest .auto button{padding:4px 6px;font-size:11px;flex:none}.quest .auto span{white-space:normal;line-height:1.2}.nm{font-size:12px}.combo b{font-size:13px}.combo span{font-size:12px;padding:1px 8px}.hearts{font-size:12px}
 }
 @media(max-width:640px) and (orientation:portrait){.hearts{white-space:normal;text-align:center;max-width:32cqw}} /* ハートが多いときは2段にする */
+@media(max-height:520px) and (orientation:landscape){.can-full .modes :is(.m1,.m2){padding-top:54px}} /* 右上の全画面ボタンと、文字が重ならないようにする */
