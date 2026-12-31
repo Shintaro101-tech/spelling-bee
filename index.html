@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spelling Bee 練習</title>
+<meta name="claude:search" content="A spelling bee practice game for one to three children, with Grade 2 and Grade 3 word lists. Contest mode reads each word aloud twice, gives ten seconds to handwrite it, then shows the answer on a red theatre stage. Training mode adds a picture, the meaning, an example sentence and hints on a honey-yellow page. Has music and sound effects. Also called a spelling quiz or word practice app.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<button id="full" type="button" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span></button>
+<main id="app"></main>
+<dialog id="quit"><p>とちゅうで やめますか？</p><div><button id="quit-no">つづける</button><button id="quit-yes">やめる</button></div></dialog>
+<script src="words.js"></script>
+<script src="sound.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
