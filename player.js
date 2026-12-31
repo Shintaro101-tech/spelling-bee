@@ -11,21 +11,21 @@ function startPlayer(code, Party) {
   const id = session.get('id') || randomKey(); session.set('id', id);
   let link = null, view = { phase: 'lobby' }, q = -1, lines = [], typed = '', sent = null, endAt = 0, hostOn = true, netOn = false, lastJudge = '', wakeLock = null;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const KINDS = [['type', '⌨️', 'タイピング'], ['ink', '✏️', '手書き']];
+  const kinds = () => [['type', '⌨️', L('タイピング', 'Typing')], ['ink', '✏️', L('手書き', 'Handwriting')]];
 
   /* ---------- 参加 ---------- */
   function form(note = '') {
     const kind = me.kind || (touch ? 'ink' : 'type');
-    root.innerHTML = `<form class="join"><h1>リモコンで参加</h1>${note ? `<p class="warn" role="alert">${note}</p>` : ''}
-    <label>親機に出ている番号<input id="j-code" inputmode="numeric" autocomplete="off" maxlength="7" required value="${esc(code)}" placeholder="6けたの数字"></label>
-    <label>なまえ<input id="j-name" maxlength="10" autocomplete="off" value="${esc(me.name)}" placeholder="プレイヤー"></label>
-    <fieldset><legend>答えかた（あとで変えられます）</legend><div class="kinds">${KINDS.map(([k, e, t]) => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span><i aria-hidden="true">${e}</i>${t}</span></label>`).join('')}</div></fieldset>
-    <button class="go">参加する</button><button type="button" data-leave>やめる</button></form>`;
+    root.innerHTML = `<form class="join">${langButtons()}<h1>${L('リモコンで参加', "Join as a remote")}</h1>${note ? `<p class="warn" role="alert">${note}</p>` : ''}
+    <label>${L('親機に出ている番号', "Code on the main screen")}<input id="j-code" inputmode="numeric" autocomplete="off" maxlength="7" required value="${esc(code)}" placeholder="${L('6けたの数字', "6 digits")}"></label>
+    <label>${L('なまえ', "Name")}<input id="j-name" maxlength="10" autocomplete="off" value="${esc(me.name)}" placeholder="${L('プレイヤー', "Player")}"></label>
+    <fieldset><legend>${L('答えかた（あとで変えられます）', "How will you answer? (you can change it later)")}</legend><div class="kinds">${kinds().map(([k, e, t]) => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span><i aria-hidden="true">${e}</i>${t}</span></label>`).join('')}</div></fieldset>
+    <button class="go">${L('参加する', "Join")}</button><button type="button" data-leave>${L('やめる', "Leave")}</button></form>`;
   }
   root.addEventListener('submit', (e) => {
     e.preventDefault();
     const c = $('#j-code').value.normalize('NFKC').replace(/\D/g, '');
-    if (c.length !== 6) return form('番号は6けたです。親機の画面を見て、入れ直してください。');
+    if (c.length !== 6) return form(L('番号は6けたです。親機の画面を見て、入れ直してください。', "The code has 6 digits. Check the main screen and try again."));
     code = c;
     me = { name: $('#j-name').value.trim().slice(0, 10), kind: $('input[name=kind]:checked').value };
     try { localStorage.setItem('bee.me', JSON.stringify(me)); } catch {}
@@ -48,7 +48,7 @@ function startPlayer(code, Party) {
   }
   function end(c) {
     link?.close(); link = null; session.set('joined', null);
-    form({ 4001: 'この端末は、別の画面で参加しています。', 4003: '親機から はずされました。', 4404: '部屋が見つかりません。親機の番号を確かめてください。', 4429: '人数がいっぱいです。親機で人数を変えるか、終わるのを待ってください。' }[c] || 'つながりませんでした。もう一度ためしてください。');
+    form({ 4001: L('この端末は、別の画面で参加しています。', "This device has joined in another window."), 4003: L('親機から はずされました。', "You were removed from the game."), 4404: L('部屋が見つかりません。親機の番号を確かめてください。', "Game not found. Check the code on the main screen."), 4429: L('人数がいっぱいです。親機で人数を変えるか、終わるのを待ってください。', "The game is full. Change the number of players on the main screen, or wait until it ends.") }[c] || L('つながりませんでした。もう一度ためしてください。', "Could not connect. Please try again."));
   }
   const hello = () => link?.send({ t: 'hello', name: me.name, kind: me.kind });
   async function stayAwake() { try { if (!document.hidden) wakeLock = await navigator.wakeLock?.request('screen'); } catch {} }
@@ -56,12 +56,12 @@ function startPlayer(code, Party) {
 
   /* ---------- あそぶ画面 ---------- */
   function build() {
-    root.innerHTML = `<section class="remote"><header><b id="r-name"></b><span id="r-no"></span><button data-leave>やめる</button></header>
+    root.innerHTML = `<section class="remote"><header><b id="r-name"></b><span id="r-no"></span><button data-leave>${L('やめる', "Leave")}</button></header>
     <div class="r-top" aria-live="polite"><b id="r-clock" hidden></b><div><p id="r-msg"></p><p id="r-sub"></p></div></div>
-    <div class="panel p0" id="r-panel"><div class="seg" role="group" aria-label="答えかた">${KINDS.map(([k, e, t]) => `<button data-kind="${k}">${e} ${t}</button>`).join('')}</div>
-    <label class="type"><span class="cells"></span><input type="email" ${touch ? '' : 'hidden disabled'} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" maxlength="16" aria-label="ここにつづりを打つ"></label>
-    <canvas id="r-pad" width="${INK.w}" height="${INK.h}" aria-label="ここに書く"></canvas>
-    <div class="acts"><button data-undo>1つ もどす</button><button data-clear>ぜんぶ消す</button><button class="ent" data-send>できた！</button></div></div>
+    <div class="panel p0" id="r-panel"><div class="seg" role="group" aria-label="${L('答えかた', "How to answer")}">${kinds().map(([k, e, t]) => `<button data-kind="${k}">${e} ${t}</button>`).join('')}</div>
+    <label class="type"><span class="cells"></span><input type="email" ${touch ? '' : 'hidden disabled'} autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" maxlength="16" aria-label="${L('ここにつづりを打つ', "Type the spelling here")}"></label>
+    <canvas id="r-pad" width="${INK.w}" height="${INK.h}" aria-label="${L('ここに書く', "Write here")}"></canvas>
+    <div class="acts"><button data-undo>${L('1つ もどす', "Undo")}</button><button data-clear>${L('ぜんぶ消す', "Clear")}</button><button class="ent" data-send>${L('できた！', "Done!")}</button></div></div>
     <div id="r-ans"></div></section>`;
     redraw(); paint();
   }
@@ -88,25 +88,25 @@ function startPlayer(code, Party) {
     if (!root.querySelector('.remote')) return;
     const v = view, on = open(), play = v.phase === 'write' || v.phase === 'listen';
     document.body.className = v.mode || '';
-    $('#r-name').textContent = v.name || me.name || 'プレイヤー';
+    $('#r-name').textContent = v.name || me.name || L('プレイヤー', "Player");
     $('#r-no').textContent = v.no ? `${v.no} / ${v.total}` : '';
     $('#r-panel').className = `panel p${v.pi || 0} k-${me.kind} ${on ? 'on' : 'off'} ${v.phase}`;
-    const wait = !netOn ? 'つなぎ直しています…' : !hostOn ? '親機がつながるのを待っています…' : '';
+    const wait = !netOn ? L('つなぎ直しています…', "Reconnecting…") : !hostOn ? L('親機がつながるのを待っています…', "Waiting for the main screen…") : '';
     const text = wait ? [wait, ''] : {
-      lobby: ['参加できました！', '親機で「はじめる」を押すのを待っています'],
-      listen: ['よく聞いて！', `${v.nth || 1}回目`],
-      write: on ? [me.kind === 'type' ? '打って！' : '書いて！', v.ja || ''] : ['できた！', 'みんなを待っています'],
-      rest: ['ひとやすみ', 'ほかの人が書き直しています'],
-      judge: v.ok === null ? ['はんてい中…', '親機で ○ か × をえらびます'] : v.ok ? ['せいかい！', ''] : ['おしい！', v.word ? '' : 'もういちど書いてみよう'],
-      end: [v.title || 'おつかれさま！', `${v.score} / ${v.asked} 問 正解`],
+      lobby: [L('参加できました！', "You're in!"), L('親機で「はじめる」を押すのを待っています', "Waiting for Start on the main screen")],
+      listen: [L('よく聞いて！', "Listen carefully!"), L(`${v.nth || 1}回目`, v.nth === 2 ? '2nd time' : '1st time')],
+      write: on ? [me.kind === 'type' ? L('打って！', "Type it!") : L('書いて！', "Write it!"), L(v.ja, v.en) || ''] : [L('できた！', "Done!"), L('みんなを待っています', "Waiting for the others")],
+      rest: [L('ひとやすみ', "Take a break"), L('ほかの人が書き直しています', "The others are trying again")],
+      judge: v.ok === null ? [L('はんてい中…', "Checking…"), L('親機で ○ か × をえらびます', "Choose ○ or × on the main screen")] : v.ok ? [L('せいかい！', "Correct!"), ''] : [L('おしい！', "So close!"), v.word ? '' : L('もういちど書いてみよう', "Let's try again")],
+      end: [v.win?.length > 1 ? L('同点優勝！', "It's a tie!") : v.win?.length ? L(`優勝 ${v.win[0]}`, `${v.win[0]} wins!`) : L('おつかれさま！', 'Well done!'), L(`${v.score} / ${v.asked} 問 正解`, `${v.score} of ${v.asked} correct`)],
     }[v.phase] || ['', ''];
     $('#r-msg').textContent = text[0]; $('#r-sub').textContent = text[1];
     $('#r-panel').hidden = !(play || v.phase === 'lobby');
-    $('#r-ans').innerHTML = v.phase === 'judge' ? `<p class="r-mark ${v.ok ? 'ok' : v.ok === false ? 'ng' : ''}">${v.ok ? '○' : v.ok === false ? '×' : '？'}</p>${v.word ? `<p class="answer">${esc(v.word)}</p><p class="ja">${esc(v.ja || '')}</p>` : ''}` : '';
+    $('#r-ans').innerHTML = v.phase === 'judge' ? `<p class="r-mark ${v.ok ? 'ok' : v.ok === false ? 'ng' : ''}">${v.ok ? '○' : v.ok === false ? '×' : '？'}</p>${v.word ? `<p class="answer">${esc(v.word)}</p><p class="ja">${esc(L(v.ja, v.en) || '')}</p>` : ''}` : '';
     root.querySelectorAll('[data-kind]').forEach((b) => { b.setAttribute('aria-pressed', b.dataset.kind === me.kind); b.disabled = v.phase === 'write' && !on; });
     const t = root.querySelector('.type'), f = t.querySelector('input'), focus = document.activeElement === f;
     t.querySelector('.cells').style.setProperty('--k', Math.max(typed.length + 1, 6));
-    t.querySelector('.cells').innerHTML = !on ? `<em>${v.phase === 'write' ? 'できた！' : 'ここに打ちます'}</em>` : [...typed].map((c) => `<b class="t">${c}</b>`).join('') + (focus || !touch || typed ? '<b class="cur"></b>' : '<em>ここをタップして打つ</em>');
+    t.querySelector('.cells').innerHTML = !on ? `<em>${v.phase === 'write' ? L('できた！', "Done!") : L('ここに打ちます', "Type here")}</em>` : [...typed].map((c) => `<b class="t">${c}</b>`).join('') + (focus || !touch || typed ? '<b class="cur"></b>' : `<em>${L('ここをタップして打つ', "Tap here to type")}</em>`);
     if (on && f.value !== typed) f.value = typed;
     for (const s of ['[data-undo]', '[data-clear]', '[data-send]']) root.querySelector(s).disabled = !on || empty();
     clock();
@@ -162,7 +162,11 @@ function startPlayer(code, Party) {
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
-    if ('leave' in d) { link?.close(); session.set('joined', null); location.replace(location.pathname); }
+    if (d.lang) { // 入力した内容を残したまま、言葉だけ変える
+      code = $('#j-code').value; me = { name: $('#j-name').value, kind: $('input[name=kind]:checked').value };
+      setLang(d.lang); form(); root.querySelector(`[data-lang="${d.lang}"]`).focus({ preventScroll: true });
+    }
+    else if ('leave' in d) { link?.close(); session.set('joined', null); location.replace(location.pathname); }
     else if ('send' in d) { if (!empty()) finish(); }
     else if ('clear' in d) { lines = []; typed = ''; redraw(); post(false); paint(); }
     else if ('undo' in d) { me.kind === 'type' ? typed = typed.slice(0, -1) : lines.pop(); redraw(); post(false); paint(); }

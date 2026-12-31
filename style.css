@@ -158,6 +158,18 @@ legend{font-weight:700;padding:0 0 8px}
   .can-full{--fs:52px}
 }
 
+/* 言語 */
+.lang{display:inline-flex;gap:2px;background:#fffc;border-radius:14px;padding:3px;color:var(--ink)}
+.lang button{min-height:38px;padding:4px 12px;font-size:14px;background:none;border-radius:11px}
+.lang [aria-pressed=true]{background:var(--ink);color:#fff}
+.poster .lang{position:absolute;z-index:1;left:12px;top:10px}
+.join .lang{justify-self:start}
+@media(max-width:640px),(orientation:landscape) and (max-height:520px){.poster .lang{top:62px}}
+:lang(en) .info .ja{font-size:clamp(17px,2.4vw,23px)}
+:lang(en) .bar .snd button{white-space:nowrap}
+
+@media(min-width:641px) and (min-height:521px){.can-full:lang(en){--fs:136px}:lang(en) #full{width:128px;white-space:nowrap}}
+
 /* 準備：人数 → 答えかた */
 .people{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .people button{min-height:60px;font-size:22px;background:#fff8}

@@ -87,5 +87,5 @@ function qrSVG(text) {
   }
   let d = '';
   m.forEach((row, y) => row.forEach((v, x) => { if (v) d += `M${x + 4} ${y + 4}h1v1h-1z`; }));
-  return `<svg viewBox="0 0 ${N + 8} ${N + 8}" role="img" aria-label="参加用のQRコード" shape-rendering="crispEdges"><path d="M0 0h${N + 8}v${N + 8}H0z" fill="#fff"/><path d="${d}" fill="#1a100a"/></svg>`;
+  return `<svg viewBox="0 0 ${N + 8} ${N + 8}" role="img" aria-label="${L('参加用のQRコード', 'QR code to join')}" shape-rendering="crispEdges"><path d="M0 0h${N + 8}v${N + 8}H0z" fill="#fff"/><path d="${d}" fill="#1a100a"/></svg>`;
 }
