@@ -52,6 +52,19 @@ const voiceFile = (text, rate) => {
   const x = ALL.find((w) => w.ex === text);
   return x && VOICES[x.w + '-ex'];
 };
+function trim(b) { // 音声ファイルの前後の無音を切り（あとの余韻は0.2秒残す）、音量をアプリの声にそろえる
+  const d = b.getChannelData(0), loud = 0.003, r = b.sampleRate;
+  let i = 0, j = d.length - 1;
+  while (i < j && Math.abs(d[i]) < loud) i++;
+  while (j > i && Math.abs(d[j]) < loud) j--;
+  i = Math.max(0, i - Math.round(r * 0.03)); j = Math.min(d.length, j + Math.round(r * 0.2));
+  if (j - i < r * 0.1) return b; // ほとんど無音なら、そのまま
+  const out = Sound.context.createBuffer(b.numberOfChannels, j - i, r);
+  const top = Float32Array.from(d.subarray(i, j), (x) => x * x).sort().slice(-Math.round(r * 0.25)), rms = Math.sqrt(top.reduce((a, x) => a + x, 0) / top.length);
+  const gain = Math.min(0.2 / rms, 0.95 / Math.sqrt(top[top.length - 1])); // 音割れしない範囲で
+  for (let c = 0; c < b.numberOfChannels; c++) out.copyToChannel(b.getChannelData(c).subarray(i, j).map((x) => x * gain), c);
+  return out;
+}
 const clips = new Map();
 let stopClip = () => {};
 function clip(text, rate) {
@@ -59,7 +72,7 @@ function clip(text, rate) {
   if (!Sound.context) return Promise.resolve(null);
   const file = voiceFile(text, rate);
   if (file) { // audio フォルダに音声ファイルがあれば、それを優先する
-    if (!clips.has(key)) clips.set(key, fetch('audio/' + encodeURIComponent(file)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => Sound.context.decodeAudioData(b)).catch(() => { VOICES[Object.keys(VOICES).find((k) => VOICES[k] === file)] = ''; clips.delete(key); return clip(text, rate); }));
+    if (!clips.has(key)) clips.set(key, fetch('audio/' + encodeURIComponent(file)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => Sound.context.decodeAudioData(b)).then(trim).catch(() => { VOICES[Object.keys(VOICES).find((k) => VOICES[k] === file)] = ''; clips.delete(key); return clip(text, rate); }));
     return clips.get(key);
   }
   if (!reader) return Promise.resolve(null);
