@@ -25,7 +25,8 @@ function markWeak(name, w, bad) {
 function poolOf(list) {
   if (list === 'weak') {
     const s = new Set();
-    for (let i = 0; i < cfg.n; i++) if (Object.hasOwn(weak, nameOf(i))) weak[nameOf(i)].forEach((w) => s.add(w));
+    const names = !lobbyFor ? Array.from({ length: cfg.n }, (_, i) => nameOf(i)) : Room.seats.map((_, i) => Room.name(i));
+    for (const n of names) if (Object.hasOwn(weak, n)) weak[n].forEach((w) => s.add(w));
     return ALL.filter((x) => s.has(x.w));
   }
   return list === 'both' ? ALL : LISTS[list];
@@ -42,11 +43,22 @@ function pickVoice() {
 pickVoice();
 synth?.addEventListener?.('voiceschanged', pickVoice);
 // Macアプリから開いたときは、アプリが作る自然な音声を使う。作れないときはブラウザの読み上げにもどる
+const voiceFile = (text, rate) => {
+  if (Object.hasOwn(VOICES, text)) return VOICES[rate < 0.6 ? text + '-slow' : text];
+  const x = ALL.find((w) => w.ex === text);
+  return x && VOICES[x.w + '-ex'];
+};
 const clips = new Map();
 let stopClip = () => {};
 function clip(text, rate) {
   const key = rate + text;
-  if (!reader || !Sound.context) return Promise.resolve(null);
+  if (!Sound.context) return Promise.resolve(null);
+  const file = voiceFile(text, rate);
+  if (file) { // audio フォルダに音声ファイルがあれば、それを優先する
+    if (!clips.has(key)) clips.set(key, fetch('audio/' + encodeURIComponent(file)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => Sound.context.decodeAudioData(b)).catch(() => { VOICES[Object.keys(VOICES).find((k) => VOICES[k] === file)] = ''; clips.delete(key); return clip(text, rate); }));
+    return clips.get(key);
+  }
+  if (!reader) return Promise.resolve(null);
   if (!clips.has(key)) {
     if (clips.size > 150) clips.clear();
     const p = fetch('api/say', { method: 'POST', body: JSON.stringify({ text, rate }), signal: AbortSignal.timeout?.(6000) })
@@ -90,7 +102,7 @@ const soundButtons = () => `<div class="snd">${[['bgm', 'BGM'], ['sfx', '効果�
 /* ---------- 文字の読み取り（Macアプリから開いたときだけ使える） ---------- */
 let reader = false;
 const ping = () => fetch('api/health').then((r) => r.json()).then((j) => j.app === 'spelling-bee').catch(() => false);
-const inputMode = () => (!reader && cfg.input === 'cam' ? 'finger' : cfg.input); // 'cam' | 'finger' | 'type'
+const inputMode = () => ((!reader && cfg.input === 'cam') || (!CAN_LINK && cfg.input === 'remote') ? 'finger' : cfg.input); // 'cam' | 'finger' | 'type' | 'remote'
 const usesCam = () => inputMode() === 'cam';
 const letters = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[|!1]/g, 'l').replace(/0/g, 'o').toLowerCase().replace(/[^a-z]/g, '');
 async function readImage(canvas) {
@@ -268,26 +280,38 @@ function home() {
     ${BEE}
   </g></g></g></svg></div>
   <div class="modes"><button class="m1" data-mode="compete"><strong>大会モード</strong><span>2回聞いて、10秒で書いて、ボードを見せる。</span></button>
-  <button class="m2" data-mode="train"><strong>トレーニング</strong><span>絵と音とヒントを使って、書けるまで練習する。</span></button></div></div>`;
+  <button class="m2" data-mode="train"><strong>トレーニング</strong><span>絵と音とヒントを使って、書けるまで練習する。</span></button>${CAN_LINK ? '<button class="m3" data-join>📱 リモコンとして参加（番号を入れる）</button>' : ''}</div></div>`;
+  Room.push();
 }
 
 
 /* ---------- 準備 ---------- */
-function leave() { Party.clear(); if (G) G.tok++; G = null; checking = 0; clearInterval(tick); hush(); closeCam(); }
+function leave() { lobbyFor = null; $('#net').hidden = true; Party.clear(); if (G) G.tok++; G = null; checking = 0; clearInterval(tick); hush(); closeCam(); }
 function setup(mode) {
   document.body.className = mode;
-  const radio = (key, items, now = cfg[key]) => `<div class="opts">${items.map(([v, t, off]) => `<label><input type="radio" name="${key}" value="${v}" ${String(now) === String(v) ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${t}</span></label>`).join('')}</div>`;
   const w = poolOf('weak').length;
   if (cfg.list === 'weak' && !w) cfg.list = 'G2';
-  app.innerHTML = `<form class="setup" data-mode="${mode}"><h1>${mode === 'compete' ? '大会モード' : 'トレーニング'}</h1>
-  <fieldset><legend>人数</legend>${radio('n', [[1, '1人'], [2, '2人'], [3, '3人']])}
-  <div class="names" style="margin-top:10px">${[0, 1, 2].slice(0, cfg.n).map((i) => `<input class="p${i}" id="name${i}" maxlength="10" aria-label="${i + 1}人目の名前" value="${esc(cfg.names[i])}">`).join('')}</div></fieldset>
-  <fieldset><legend>答えかた</legend>${radio('input', [...(reader ? [['cam', 'ホワイトボード（カメラ）']] : []), ['finger', '画面に指で'], ['type', 'タイピング']], inputMode())}
-  ${inputMode() === 'type' && cfg.n > 1 ? '<p class="note">1人ずつ順番に打ちます。回答時間は1人ごとにはかります。</p>' : ''}${reader ? '' : '<p class="note">ホワイトボードをカメラで読み取るには、Macの「Spelling Bee」アイコンから開いてください。</p>'}</fieldset>
+  const one = cfg.n === 1, way = (k, icon, t, sub) => `<button type="button" class="way" data-way="${k}"><i aria-hidden="true">${icon}</i><span><strong>${t}</strong>${sub}</span></button>`;
+  const cam = reader ? way('cam', '📷', 'ホワイトボードをカメラで読み取る', '書いたボードをiPhoneのカメラに見せます') : '';
+  const link = way('remote', '📱', 'QRコードで別のデバイスをつなぐ', 'それぞれの端末で、タイピングか手書きで答えます');
+  const less = (label, items) => `<p class="less">${label && `<span>${label}</span>`}${items.map(([k, t]) => `<button type="button" data-way="${k}">${t}</button>`).join('')}</p>`;
+  app.innerHTML = `<section class="setup" data-mode="${mode}"><h1>${mode === 'compete' ? '大会モード' : 'トレーニング'}</h1>
+  <fieldset><legend>何人でやる？</legend><div class="people">${[1, 2, 3].map((n) => `<button type="button" data-n="${n}" aria-pressed="${cfg.n === n}">${n}人</button>`).join('')}</div></fieldset>
+  <fieldset><legend>どうやって答える？</legend><div class="ways">${one ? cam + way('finger', '✏️', '画面に書く', 'この画面に、指やペンで書きます') + way('type', '⌨️', 'タイピング', 'この画面で、キーボードで打ちます') : cam + (CAN_LINK ? link : way('finger', '✏️', '画面に書く', 'この画面に、いっしょに書きます') + way('type', '⌨️', 'タイピング', '1人ずつ順番に打ちます'))}</div>
+  ${!CAN_LINK ? '' : one ? less('', [['remote', 'スマホやタブレットに書く（QRコード）']]) : less('端末が足りないとき：', [['finger', 'この画面にいっしょに書く'], ['type', '1人ずつ順番にタイピング']])}</fieldset>
+  <fieldset><legend>${one ? 'なまえ' : 'なまえ（QRコードのときは、それぞれの端末で入れます）'}</legend><div class="names">${[0, 1, 2].slice(0, cfg.n).map((i) => `<input class="p${i}" id="name${i}" maxlength="10" aria-label="${i + 1}人目の名前" value="${esc(cfg.names[i])}">`).join('')}</div></fieldset>
+  ${confHTML(mode)}
+  <div class="row"><button type="button" data-home>もどる</button></div></section>`;
+}
+const LISTNAME = { G2: 'G2', G3: 'G3', both: 'G2とG3', weak: 'にがて' };
+const confText = (mode) => [LISTNAME[cfg.list], cfg.count === 999 ? 'ぜんぶ' : `${cfg.count}問`, ...(mode === 'compete' ? [`${cfg.sec}秒`, cfg.pic === 'on' ? '絵あり' : '絵なし'] : [cfg.trainSec ? `${cfg.trainSec}秒` : '時間は無制限'])].join('・');
+function confHTML(mode) { // 前回の設定を1行で見せて、変えたいときだけ開く
+  const radio = (key, items) => `<div class="opts">${items.map(([v, t, off]) => `<label><input type="radio" name="${key}" value="${v}" ${String(cfg[key]) === String(v) ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${t}</span></label>`).join('')}</div>`;
+  const w = poolOf('weak').length;
+  return `<details class="conf" data-mode="${mode}"><summary><b>${confText(mode)}</b><span>変更</span></summary><div>
   <fieldset><legend>単語</legend>${radio('list', [['G2', 'G2（64語）'], ['G3', 'G3（64語）'], ['both', 'G2とG3'], ['weak', `にがて（${w}語）`, !w]])}</fieldset>
   <fieldset><legend>問題数</legend>${radio('count', [[5, '5問'], [10, '10問'], [20, '20問'], [999, 'ぜんぶ']])}</fieldset>
-  ${mode === 'compete' ? `<fieldset><legend>回答時間（1問）</legend>${radio('sec', [[10, '10秒'], [15, '15秒'], [20, '20秒'], [30, '30秒']])}</fieldset><fieldset><legend>単語の絵</legend>${radio('pic', [['off', '出さない'], ['on', '出す']])}</fieldset>` : `<fieldset><legend>回答時間（1問）</legend>${radio('trainSec', [...[5, 10, 15, 20, 30, 45, 60].map((n) => [n, `${n}秒`]), [0, '無制限']])}</fieldset>`}
-  <div class="row"><button class="go">${usesCam() ? 'カメラの準備へ' : 'スタート'}</button><button type="button" data-home>もどる</button></div></form>`;
+  ${mode === 'compete' ? `<fieldset><legend>回答時間（1問）</legend>${radio('sec', [[10, '10秒'], [15, '15秒'], [20, '20秒'], [30, '30秒']])}</fieldset><fieldset><legend>単語の絵</legend>${radio('pic', [['off', '出さない'], ['on', '出す']])}</fieldset>` : `<fieldset><legend>回答時間（1問）</legend>${radio('trainSec', [...[5, 10, 15, 20, 30, 45, 60].map((n) => [n, `${n}秒`]), [0, '無制限']])}</fieldset>`}</div></details>`;
 }
 app.addEventListener('input', (e) => {
   const t = e.target;
@@ -296,19 +320,144 @@ app.addEventListener('input', (e) => {
 app.addEventListener('change', async (e) => {
   const t = e.target, f = t.closest('.setup');
   if (t.id === 'camera') { cfg.camera = t.value; save(); try { await useCam(t.value); } catch { closeCam(); } return drawCheck(); }
-  if (!f) return;
-  if (t.type === 'radio') {
-    cfg[t.name] = /^(n|count|sec|trainSec)$/.test(t.name) ? +t.value : t.value;
+  const conf = t.closest('.conf');
+  if (conf && t.type === 'radio') {
+    cfg[t.name] = /^(count|sec|trainSec)$/.test(t.name) ? +t.value : t.value;
     save();
-    setup(f.dataset.mode);
-    $(`input[name="${t.name}"]:checked`)?.focus({ preventScroll: true });
-  } else { // 名前が変わると にがて単語 の数も変わる
+    $('summary b', conf).textContent = confText(conf.dataset.mode);
+  } else if (f) { // 名前が変わると にがて単語 の数も変わる
     const label = $('input[value="weak"]'), w = poolOf('weak').length;
     label.disabled = !w; label.nextElementSibling.textContent = `にがて（${w}語）`;
   }
 });
-app.addEventListener('submit', (e) => { e.preventDefault(); begin(e.target.dataset.mode); });
-function begin(mode, words) { usesCam() ? cameraCheck(mode, words) : start(mode, words); }
+function begin(mode, words) { inputMode() === 'remote' ? lobby(mode, words) : usesCam() ? cameraCheck(mode, words) : start(mode, words); }
+
+/* ---------- それぞれの端末で答える（QRコードで参加） ---------- */
+// 進行と判定はすべてこの画面（親機）が持ち、端末には「いまの場面」だけを送る。答えの単語は、答え合わせまで送らない
+const Room = {
+  code: '', link: null, on: false, seats: [], ask: 0, // seats: [{ id, name, kind, on }]
+  open() {
+    if (this.link) return;
+    const old = session.get('room') || { code: String(100000 + crypto.getRandomValues(new Uint32Array(1))[0] % 900000), key: randomKey() };
+    session.set('room', old); this.code = old.code; // 読み込み直しても、同じ番号でつなぎ直せる
+    this.link = openLink(`/room/${old.code}?role=host&key=${old.key}`, {
+      msg: (m) => this.got(m.from, m.m || {}),
+      state: (on) => { this.on = on; paintNet(); },
+      end: (c) => { this.link = null; this.on = false; session.set('room', null); if (c === 4409) { this.open(); if (lobbyFor) drawLobby(); } else paintNet(); },
+    });
+  },
+  got(id, m) {
+    let s = this.seats.find((x) => x.id === id);
+    if (m.t === 'hello') {
+      if (!s) {
+        const gone = this.seats.findIndex((x) => !x.on); // いなくなった人の席は、ゆずる（あそんでいる途中はそのまま）
+        if (!G?.remote && this.seats.length >= cfg.n && gone >= 0) this.seats.splice(gone, 1);
+        if (G?.remote && G.phase !== 'end' || this.seats.length >= cfg.n) return this.link?.send({ to: id, m: { t: 'full' } });
+        this.seats.push(s = { id }); Sound.sfx('tap');
+      }
+      s.name = String(m.name || '').trim().slice(0, 10); s.kind = m.kind === 'type' ? 'type' : 'ink'; s.on = true; s.seen = '';
+      changed();
+    } else if (!s) return;
+    else if (m.t === 'off') { s.on = false; changed(); }
+    else if (m.t === 'ans') answered(s, m);
+  },
+  name(i) { return this.seats[i].name || `プレイヤー${i + 1}`; },
+  drop(id) { this.link?.send({ to: id, m: { t: 'bye' } }); this.seats = this.seats.filter((s) => s.id !== id); changed(); },
+  push() { for (const s of this.seats) if (s.on) this.link?.send({ to: s.id, m: { t: 'view', v: viewFor(s) } }); },
+};
+function viewFor(s) {
+  const pi = G?.remote ? G.players.findIndex((p) => p.id === s.id) : -1;
+  if (pi < 0) return { phase: 'lobby', name: s.name, pi: Math.max(0, Room.seats.indexOf(s)), mode: G?.mode || lobbyFor?.mode };
+  const pl = G.players[pi], p = G.panels.find((x) => x.pi === pi), v = { phase: G.phase, mode: G.mode, name: pl.name, pi, no: G.i + 1, total: G.queue.length };
+  if (G.phase === 'end') return { ...v, no: 0, score: pl.ok, asked: pl.asked, title: G.title };
+  if (!p) return { ...v, phase: 'rest' };
+  if (G.phase === 'listen') return { ...v, nth: G.nth };
+  if (G.phase === 'judge') return { ...v, q: G.q, ok: p.ok, ...(G.reveal ? { word: G.w.w, ja: G.w.ja } : {}) };
+  return { ...v, q: G.q, done: p.done || !!p.sent, left: G.reading || !G.limit ? null : G.left, ja: training() ? G.w.ja : '' };
+}
+function changed() { // だれかが参加した・切れた・答えかたを変えた
+  if (lobbyFor) drawSeats();
+  else if (G?.remote && (G.phase === 'write' || G.phase === 'listen')) paintRemote();
+  Room.push();
+}
+function clean(m) { // 端末から届いた答えを、決まった形だけにする
+  if (m.kind === 'type') return { typed: String(m.typed || '').toLowerCase().replace(/[^a-z]/g, '').slice(0, 16) };
+  const lines = (Array.isArray(m.lines) ? m.lines : []).slice(0, 200).map((l) => (Array.isArray(l) ? l : []).slice(0, 1200).map(Number)).filter((l) => l.length > 1 && l.length % 2 === 0 && l.every(Number.isFinite));
+  return { lines };
+}
+function answered(s, m) {
+  if (!G?.remote || G.phase !== 'write' || m.q !== G.q) return;
+  const p = G.panels.find((x) => G.players[x.pi].id === s.id);
+  if (!p || p.done || p.sent) return;
+  p.draft = clean(m);
+  if (m.final) settle(p); else paintRemote();
+}
+async function settle(p) { // その人の答えを決定する
+  if (p.done || p.sent) return;
+  p.sent = true;
+  const { typed = '', lines = [] } = p.draft || {};
+  paintRemote(); Room.push();
+  if (!lines.length) {
+    Object.assign(p, { done: true, text: typed, ok: typed === G.w.w });
+    Sound.sfx('tap');
+    if (G.panels.every((x) => x.done)) toJudge();
+    return;
+  }
+  const c = Object.assign(document.createElement('canvas'), { width: INK.w, height: INK.h }), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); drawInk(c, lines);
+  p.ink = true;
+  const r = reader ? await readImage(c).catch(() => null) : null;
+  if (G?.panels.includes(p)) lock(p, c, r);
+}
+function timeUp(t) { // 端末に「時間です」と伝え、最後の答えが届くのを少しだけ待つ
+  for (const s of Room.seats) Room.link?.send({ to: s.id, m: { t: 'up' } });
+  setTimeout(() => { if (alive(t)) G.panels.forEach(settle); }, 1500);
+}
+const remoteState = (p) => {
+  const s = Room.seats.find((x) => x.id === G.players[p.pi].id);
+  if (p.done || p.sent) return ['✅', 'できた！'];
+  if (!s?.on) return ['📡', 'つながっていません'];
+  if (G.phase === 'listen') return ['👂', 'よく聞いてね'];
+  const busy = p.draft && (p.draft.typed || p.draft.lines?.length);
+  return s.kind === 'type' ? ['⌨️', busy ? '打っています…' : 'かんがえ中'] : ['✏️', busy ? '書いています…' : 'かんがえ中'];
+};
+function paintRemote() {
+  for (const p of G.panels) { const el = $(`.panel.p${p.pi} .far`); if (!el) continue; const [e, t] = remoteState(p); el.innerHTML = `<i aria-hidden="true">${e}</i>${t}`; el.closest('.panel').classList.toggle('done', p.done || !!p.sent); }
+}
+function paintNet() { const el = $('#net'); el.hidden = Room.on || !(lobbyFor || G?.remote); el.textContent = Room.link ? '中継サーバーにつないでいます…' : 'このページは、別の画面で開かれています。読み込み直してください。'; if (lobbyFor) drawSeats(); }
+
+let lobbyFor = null;
+function lobby(mode, words) {
+  leave();
+  document.body.className = mode;
+  lobbyFor = { mode, words };
+  Room.seats = Room.seats.filter((s) => s.on);
+  while (Room.seats.length > cfg.n) Room.drop(Room.seats.at(-1).id);
+  Room.open();
+  drawLobby(); Room.push(); Sound.music('home');
+}
+function drawLobby() {
+  const { mode, words } = lobbyFor, url = PLAY_URL + '#' + Room.code;
+  app.innerHTML = `<section class="lobby"><h1>QRコードで参加しよう</h1>
+  <div class="qr"><div>${qrSVG(url)}</div><p>スマホ・タブレット：カメラで読み取る</p>
+  <div class="url"><label for="join-url">PC：このURLを送って開く</label><input id="join-url" readonly value="${url}"><button data-copy>コピー</button></div></div>
+  <div class="who-in"><p>番号でも参加できます（最初の画面の「リモコンとして参加」）</p><p class="code" aria-label="参加番号">${Room.code.slice(0, 3)} ${Room.code.slice(3)}</p>
+  <div class="seats" aria-live="polite"></div>
+  <div class="row"><button class="go" data-lobby-go></button><button data-setup="${mode}">もどる</button></div>
+  ${cfg.n > 1 ? `<p class="less"><span>端末が足りないとき：</span><button data-way="finger">この画面にいっしょに書く</button><button data-way="type">1人ずつ順番にタイピング</button></p>` : ''}
+  ${words ? '' : confHTML(mode)}</div></section>`;
+  drawSeats(); paintNet();
+}
+function drawSeats() {
+  const box = $('.seats'), on = Room.seats.filter((s) => s.on).length;
+  if (!box) return;
+  box.innerHTML = Array.from({ length: cfg.n }, (_, i) => {
+    const s = Room.seats[i];
+    return s ? `<div class="p${i} ${s.on ? '' : 'off'}"><b>${esc(Room.name(i))}</b><span>${s.on ? (s.kind === 'type' ? '⌨️ タイピング' : '✏️ 手書き') : 'つながっていません'}</span><button data-drop="${esc(s.id)}" aria-label="${esc(Room.name(i))}をはずす">✕</button></div>` : `<div class="p${i} empty"><b>${i + 1}人目</b><span>参加を待っています</span></div>`;
+  }).join('');
+  const b = $('[data-lobby-go]');
+  b.disabled = !on || !Room.on; b.textContent = on && on < cfg.n ? `${on}人ではじめる` : 'はじめる';
+}
 
 /* ---------- カメラの準備 ---------- */
 let checking = 0, checkFor = null;
@@ -356,13 +505,15 @@ const training = () => G.mode === 'train';
 const alive = (t) => G && G.tok === t;
 function start(mode, words) {
   checking = 0;
+  const remote = inputMode() === 'remote', seats = Room.seats.filter((s) => s.on);
   let pool = shuffle(words || poolOf(cfg.list));
   if (!pool.length) pool = shuffle(LISTS.G2);
-  const n = cfg.n;
+  const n = remote ? seats.length : cfg.n;
+  if (remote) { Room.seats = seats; lobbyFor = null; }
   G = {
-    mode, cam: usesCam(), typing: inputMode() === 'type', i: -1, tok: 0,
+    mode, cam: usesCam(), typing: inputMode() === 'type', remote, i: -1, tok: 0,
     queue: pool.slice(0, words ? pool.length : cfg.count).map((w) => ({ w, who: [...Array(n).keys()] })),
-    players: Array.from({ length: n }, (_, i) => ({ name: nameOf(i), ok: 0, asked: 0 })),
+    players: Array.from({ length: n }, (_, i) => ({ name: remote ? Room.name(i) : nameOf(i), id: remote ? seats[i].id : '', ok: 0, asked: 0 })),
     missed: new Map(),
   };
   document.body.className = mode;
@@ -397,6 +548,7 @@ async function write() {
   const t = go('write');
   G.limit = training() ? cfg.trainSec : cfg.sec; // 0 = 無制限
   G.left = G.limit * 1000;
+  G.q = ++Room.ask; // 前の問題の答えが遅れて届いても、まちがえないようにする
   if (training()) { // 2回読み上げてから時間をはかる。読み上げ中に書き始めてもよい
     Sound.music('train');
     G.reading = true;
@@ -413,8 +565,9 @@ async function write() {
 }
 function countdown(t) {
   clearInterval(tick);
-  if (!G.limit) return;
+  if (!G.limit) { if (G.remote) Room.push(); return; }
   G.left = G.limit * 1000;
+  if (G.remote) Room.push();
   const end = Date.now() + G.left;
   let shown = G.limit;
   tick = setInterval(() => {
@@ -428,6 +581,7 @@ function countdown(t) {
     if (!alive(t)) return;
     Sound.sfx('up');
     if (G.typing) return lockTyped(turn());
+    if (G.remote) return timeUp(t);
     G.cam ? show() : G.panels.forEach((p) => p.done || lockInk(p));
   }, 100);
 }
@@ -621,14 +775,15 @@ function stageHTML() {
     <div class="cells" style="--k:${Math.max(w.w.length, 5)}">${[...w.w].map((c, i) => (i < G.hint ? `<b class="t">${c}</b>` : '<b></b>')).join('')}</div>
     ${say3()}<div class="say"><button data-hint ${G.hint >= w.w.length ? 'disabled' : ''}>ヒント</button>${G.cam ? '<button class="go" data-show>書けた！</button>' : ''}</div></div>`;
   if (phase === 'listen') return `${pic}<div class="info"><p class="call">よく聞いて！</p><p class="ears">${[1, 2].map((k) => `<i class="${G.nth >= k ? 'on' : ''}">${k}回目</i>`).join('')}</p></div>`;
-  return `${pic}<div class="info">${clock()}<p class="call">${G.typing ? (G.panels.length > 1 ? `${esc(G.players[turn().pi].name)}の番！` : '打って！') : G.cam ? 'ボードに書いて！' : '書いて！'}</p><div class="say">${G.panels.some((p) => p.done) && G.typing ? '' : '<button data-relisten>もう一度はじめから聞く</button>'}</div></div>`;
+  return `${pic}<div class="info">${clock()}<p class="call">${G.remote ? 'こたえて！' : G.typing ? (G.panels.length > 1 ? `${esc(G.players[turn().pi].name)}の番！` : '打って！') : G.cam ? 'ボードに書いて！' : '書いて！'}</p><div class="say">${G.panels.some((p) => p.done || p.sent) && (G.typing || G.remote) ? '' : '<button data-relisten>もう一度はじめから聞く</button>'}</div></div>`;
 }
 function panelsHTML() {
   const head = (p) => `<div class="who"><b>${esc(G.players[p.pi].name)}</b><span>${G.players[p.pi].ok}問 正解</span></div>`;
-  if (G.phase === 'judge') return G.panels.map((p) => `<div class="panel p${p.pi}">${head(p)}${p.img ? `<img src="${p.img}" alt="書いた文字">` : p.text ? '' : '<p class="blank">なにも打っていません</p>'}
+  if (G.phase === 'judge') return G.panels.map((p) => `<div class="panel p${p.pi}">${head(p)}${p.img ? `<img src="${p.img}" alt="書いた文字">` : p.text ? '' : '<p class="blank">こたえが ありません</p>'}
     ${p.text ? `<div class="cells" style="--k:${Math.max(p.text.length, 5)}">${p.ok ? [...G.w.w].map((c) => `<b class="ok">${c}</b>`).join('') : boxes(p.text, G.w.w)}</div>` : ''}
     <div class="mark"><button data-mark="1" data-pi="${p.pi}" aria-pressed="${p.ok === true}" aria-label="正解にする">○</button><button data-mark="0" data-pi="${p.pi}" aria-pressed="${p.ok === false}" aria-label="まちがいにする">×</button></div></div>`).join('');
   if (G.cam) return '';
+  if (G.remote) return G.panels.map((p) => { const [e, t] = remoteState(p); return `<div class="panel p${p.pi} ${p.done || p.sent ? 'done' : ''}">${head(p)}<p class="far"><i aria-hidden="true">${e}</i>${t}</p></div>`; }).join('') + (G.phase === 'write' ? '<p class="force"><button data-force>待たずに、いまの答えで決める</button></p>' : '');
   // タッチ画面だけ入力欄を置く。type=email は、英字キーボードを出して、つづりの候補や自動修正を出さないため
   if (G.typing) return G.panels.map((p) => `<div class="panel p${p.pi}">${head(p)}<label class="type"><span class="cells" style="--k:6" aria-live="off">${typeCells(p)}</span>${touch.matches ? `<input type="email" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" maxlength="16" disabled aria-label="ここにつづりを打つ">` : ''}</label><div class="acts"><button data-untype disabled>ぜんぶ消す</button><button class="ent" data-typed disabled>できた！</button></div></div>`).join('');
   return G.panels.map((p) => `<div class="panel p${p.pi}">${head(p)}<canvas data-ink="${p.pi}" width="1000" height="420" aria-label="ここに指で書く"></canvas><div class="acts"><button data-wipe="${p.pi}">ぜんぶ消す</button><button class="ent" data-ink-ok="${p.pi}">できた！</button></div></div>`).join('');
@@ -642,9 +797,10 @@ function draw() {
   ${G.phase !== 'judge' && G.cam ? `<div class="score">${score}</div>` : ''}</section>`;
   if (G.phase === 'show') { mountCam($('.cam'), G.players); G.players.forEach((_, i) => { if (!G.panels.some((p) => p.pi === i)) $(`[data-f="${i}"]`).hidden = true; }); G.panels.forEach(drawFrame); }
   G.enter = false;
+  if (G.remote) Room.push();
   scrollTo(0, 0);
 }
-function drawStage() { $('.stage').innerHTML = stageHTML(); const s = $('.game'); s.classList.remove('listen', 'write'); s.classList.add(G.phase); }
+function drawStage() { $('.stage').innerHTML = stageHTML(); const s = $('.game'); s.classList.remove('listen', 'write'); s.classList.add(G.phase); if (G.remote) { paintRemote(); Room.push(); } }
 
 /* ---------- けっか ---------- */
 function result() {
@@ -654,6 +810,7 @@ function result() {
   const title = ps.length === 1 ? (top === ps[0].asked ? '全問正解！' : 'おつかれさま！') : training() ? 'みんな おつかれさま！'
     : !top ? 'また ちょうせんしよう！' : win.length > 1 ? `同点優勝 ${win.map((p) => esc(p.name)).join('・')}` : `優勝 ${esc(win[0].name)}`;
   const miss = [...G.missed.values()];
+  if (G.remote) { G.title = ps.length > 1 && !training() && top ? (win.length > 1 ? '同点優勝！' : `優勝 ${win[0].name}`) : 'おつかれさま！'; Room.push(); }
   app.innerHTML = `<section class="result"><h1>${title}</h1>
   <div class="podium">${ps.map((p) => `<div class="p${p.i}" style="--h:${130 + 110 * (p.ok / (p.asked || 1))}px">${esc(p.name)}<strong>${p.ok} / ${p.asked}</strong>${training() ? '一発で正解' : '正解'}</div>`).join('')}</div>
   ${miss.length ? `<div><h2>まちがえた単語（おすと音が出ます）</h2><div class="review">${miss.map((x) => `<button data-review="${x.w}"><strong>${x.w}</strong>${x.ja}</button>`).join('')}</div></div>` : ''}
@@ -708,7 +865,19 @@ app.addEventListener('click', async (e) => {
   else if (has('rescan')) cameraCheck(checkFor.mode, checkFor.words);
   else if (has('ready')) start(checkFor.mode, checkFor.words);
   else if (has('reconnect')) { b.disabled = true; try { await openCam(); } catch { closeCam(); } if (G?.phase === 'show') show(); }
-  else if (has('again')) setup(G.mode);
+  else if (d.n) { cfg.n = +d.n; save(); const m = b.closest('.setup').dataset.mode; if (cfg.n > 1 && !reader && CAN_LINK) { cfg.input = 'remote'; save(); begin(m); } else { setup(m); $(`[data-n="${cfg.n}"]`).focus({ preventScroll: true }); } }
+  else if (d.way) { cfg.input = d.way; save(); const l = lobbyFor; begin(l ? l.mode : b.closest('.setup').dataset.mode, l?.words); }
+  else if (d.setup) { leave(); Room.push(); setup(d.setup); }
+  else if (d.drop) Room.drop(d.drop);
+  else if (has('copy')) {
+    const f = $('#join-url'); f.select();
+    let ok = true; try { await navigator.clipboard.writeText(f.value); } catch { ok = document.execCommand('copy'); }
+    b.textContent = ok ? 'コピーしました' : '選んでコピーしてください'; setTimeout(() => { b.textContent = 'コピー'; }, 2500);
+  }
+  else if (has('lobbyGo')) start(lobbyFor.mode, lobbyFor.words);
+  else if (has('force')) { b.disabled = true; timeUp(G.tok); }
+  else if (has('join')) { leave(); Sound.music(null); startPlayer('', Party); }
+  else if (has('again')) G.remote ? lobby(G.mode) : setup(G.mode);
   else if (has('retrain')) begin('train', [...G.missed.values()]);
   else if (d.review) say([d.review, 0.85, 200], spellOut(d.review), [d.review, 0.85]);
   else if (has('relisten')) { G.panels = G.panels.map((p) => fresh(p.pi)); listen(); }
@@ -739,6 +908,7 @@ app.addEventListener('click', async (e) => {
 });
 $('#quit-no').onclick = () => $('#quit').close();
 $('#quit-yes').onclick = () => { $('#quit').close(); home(); };
+addEventListener('hashchange', () => { if (/^#\d{6}$/.test(location.hash)) location.reload(); });
 /* 全画面：#app の外に1つだけ置き、画面が切り替わっても残す。使えないブラウザ（iPhoneなど）では出さない */
 {
   const b = $('#full'), root = document.documentElement;
@@ -763,5 +933,7 @@ addEventListener('keydown', (e) => { // Enter で、いちばん目立つボタ�
   if (b) { e.preventDefault(); b.click(); }
 });
 ping().then((ok) => { reader = ok; if (ok) setInterval(ping, 30000); }); // 開いている間は合図を送り、アプリを終了させない
-home();
+// QRコードから開いたときや、参加中に読み込み直したときは、リモコンの画面にする
+const joining = location.hash.match(/^#(\d{6})$/)?.[1] || session.get('joined');
+if (joining && CAN_LINK) startPlayer(joining, Party); else home();
 }

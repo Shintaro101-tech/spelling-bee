@@ -152,11 +152,104 @@ legend{font-weight:700;padding:0 0 8px}
 .can-full{--fs:112px}
 .bar{padding-right:max(0px,calc(var(--fs,0px) - max(0px,(100vw - 1240px)/2)))}
 .poster .snd{right:calc(12px + var(--fs,0px));top:10px}
-.can-full :is(.setup,.check,.result){padding-top:64px}
+.can-full :is(.setup,.check,.result,.lobby){padding-top:64px}
 @media(max-width:640px),(orientation:landscape) and (max-height:520px){
   #full{width:44px;padding:0}#full span{display:none}
   .can-full{--fs:52px}
 }
+
+/* 準備：人数 → 答えかた */
+.people{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.people button{min-height:60px;font-size:22px;background:#fff8}
+.compete .setup .people button:not([aria-pressed=true]){background:#ffffff26;color:#fff}
+.people [aria-pressed=true]{background:var(--ink);color:#fff}
+.compete .setup .people [aria-pressed=true]{background:#fff;color:var(--red)}
+.ways{display:grid;gap:10px}
+.way{display:flex;align-items:center;gap:16px;text-align:left;padding:14px 18px;min-height:76px;background:var(--paper);font-weight:400;font-size:15px;line-height:1.4}
+.way i{font-style:normal;font-size:34px;line-height:1}
+.way strong{display:block;font-size:clamp(18px,2.6vw,22px);line-height:1.3}
+.less{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-top:10px;font-size:15px}
+.less button,.compete .setup .less button{background:none;color:inherit;padding:4px 2px;text-decoration:underline;text-underline-offset:4px;font-size:15px}
+.conf{background:#fff6;border-radius:14px}
+.compete .conf{background:#ffffff1f}
+.conf summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 18px;cursor:pointer;list-style:none;border-radius:14px}
+.conf summary::-webkit-details-marker{display:none}
+.conf summary:focus-visible{outline:4px solid #1b6fe0}
+.conf summary span{text-decoration:underline;text-underline-offset:4px;white-space:nowrap}
+.conf>div{display:grid;gap:18px;padding:8px 18px 20px}
+
+/* QRコードで参加（親機） */
+.lobby{width:min(1040px,100%);margin:auto;padding:24px 16px 40px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:20px 36px;align-items:start}
+.lobby h1{grid-column:1/-1;font-size:clamp(28px,4.4vw,42px);line-height:1.15}
+.compete .lobby{color:#fff}
+.compete .lobby button:not(.go){color:var(--ink)}
+.compete .lobby .less button{color:inherit}
+.qr{display:grid;gap:10px;font-size:15px;font-weight:700}
+.qr>div:first-child{background:#fff;border-radius:20px;padding:6px;overflow:hidden}
+.qr svg{display:block;width:100%}
+.url{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.url label{grid-column:1/-1}
+.url input{min-height:44px;border:0;border-radius:12px;padding:6px 10px;font-size:14px;background:#fff;color:var(--ink);text-overflow:ellipsis}
+.who-in{display:grid;gap:16px}
+.code{font:700 clamp(40px,7vw,64px)/1 var(--word);letter-spacing:.06em}
+.seats{display:grid;gap:8px}
+.seats div{display:flex;align-items:center;gap:12px;background:var(--paper);color:var(--ink);border-left:12px solid var(--c);border-radius:14px;padding:8px 12px;min-height:60px}
+.seats b{color:var(--c);overflow-wrap:anywhere}
+.seats span{margin-left:auto;font-size:15px}
+.seats button{padding:4px 12px;background:#f0dfb8}
+.seats .empty,.seats .off{opacity:.65}
+.far{display:grid;justify-items:center;align-content:center;gap:4px;min-height:130px;font-weight:700;font-size:clamp(17px,2.4vw,24px);text-align:center}
+.far i{font-style:normal;font-size:44px;line-height:1.1}
+.panel.done .far{color:#1f7a44}
+.force{grid-column:1/-1;text-align:center}
+.force button{font-size:14px;opacity:.85}
+.compete .force button{color:var(--ink)}
+#net{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:7;background:var(--ink);color:#fff;border-radius:14px;padding:10px 18px;font-weight:700;width:max-content;max-width:92vw}
+#net[hidden]{display:none}
+.modes .m3{grid-column:1/-1;background:#ffe08a;padding:12px 16px;font-size:16px;font-weight:700;text-align:center}
+
+/* 手元の端末（リモコン） */
+#app[hidden]{display:none}
+#play{min-height:100%;display:flex;flex-direction:column}
+.join{width:min(520px,100%);margin:auto;padding:64px 16px 32px;display:grid;gap:18px}
+.join h1{font-size:34px;line-height:1.15}
+.join>label{display:grid;gap:6px;font-weight:700}
+.join>label input{min-height:54px;border:0;border-radius:14px;padding:8px 14px;background:#fff;font-size:22px;width:100%}
+#j-code{font:700 30px var(--word);letter-spacing:.08em}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kinds label{position:relative}
+.kinds input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.kinds span{display:grid;justify-items:center;gap:4px;padding:16px 8px;border-radius:16px;background:#fff8;font-weight:700;font-size:19px}
+.kinds i{font-style:normal;font-size:38px;line-height:1.1}
+.kinds input:checked+span{background:var(--ink);color:#fff}
+.kinds input:focus-visible+span{outline:4px solid #1b6fe0;outline-offset:2px}
+.remote{width:min(900px,100%);margin:0 auto;padding:10px 12px 16px;display:grid;gap:10px;align-content:start}
+.remote header{display:flex;align-items:center;gap:12px;padding-right:var(--fs,0px)}
+.remote header span{margin-left:auto;font-weight:700}
+.compete .remote{color:#fff}
+.compete .remote button{color:var(--ink)}
+.r-top{display:flex;align-items:center;justify-content:center;gap:16px;min-height:74px;text-align:center}
+#r-msg{font-size:clamp(24px,6vw,40px);font-weight:700;line-height:1.2}
+#r-sub{font-weight:700}
+#r-clock{flex:none;display:grid;place-items:center;width:70px;height:70px;border-radius:50%;background:var(--ink);color:#fff;font:700 34px/1 var(--word)}
+#r-clock[hidden]{display:none}
+.compete #r-clock{background:var(--honey);color:var(--ink)}
+#r-clock.soon{outline:5px solid #fff}
+#r-panel[hidden]{display:none}
+#r-panel.off .acts{visibility:hidden}
+#r-panel.off canvas{opacity:.45}
+#r-panel canvas{aspect-ratio:1000/560;width:min(100%,calc((100dvh - 270px)*1.7857));min-width:min(100%,260px);margin:auto}
+.k-type canvas,.k-ink .type{display:none}
+.panel:has(.type).k-type.off{opacity:1}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{background:#efe2c4;padding:6px}
+.seg [aria-pressed=true]{background:var(--ink);color:#fff}
+.compete .remote .seg [aria-pressed=true],.compete .remote .acts .ent{color:#fff}
+.remote .acts .ent{min-height:54px;font-size:18px}
+#r-ans{text-align:center;display:grid;gap:8px}
+.r-mark{font-size:110px;line-height:1;font-weight:700}
+.r-mark.ok,.r-mark.ng{justify-self:center;width:170px;height:170px;border-radius:50%;display:grid;place-items:center;color:#fff;background:#2f9e5b}
+.r-mark.ng{background:#d42b3f}
 
 /* お祝い */
 .party,.fun{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:5}
@@ -212,6 +305,8 @@ dialog button{background:#f3e2b5}
 .compete .stage:has(.pic){flex-direction:row;gap:clamp(12px,3vw,36px)}
 /* スマホ縦 */
 @media(max-width:640px){
+  .lobby{grid-template-columns:minmax(0,1fr)}.qr>div:first-child{width:min(260px,100%);margin:auto}
+  .far{min-height:84px}.far i{font-size:32px}
   .auto{gap:8px;font-size:14px;width:min(100%,92vw);flex-wrap:wrap}.auto .lane{order:9;flex-basis:100%}.auto button{margin-left:auto}.auto b{font-size:24px}
   .bar{flex-wrap:wrap}.game .snd{order:9;width:100%;justify-content:flex-end}
   .compete .ink.listen .info,.compete .ink.write .info{grid-auto-flow:column;align-items:center;gap:10px}
