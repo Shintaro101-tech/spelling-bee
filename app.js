@@ -16,9 +16,9 @@ const save = () => store.set('cfg', cfg);
 Sound.on.bgm = cfg.bgm; Sound.on.sfx = cfg.sfx;
 const weak = store.get('weak', {}); // { 名前: [単語, ...] }
 const seatName = (i) => L(`プレイヤー${i + 1}`, `Player ${i + 1}`);
-const plain = (s) => /^(プレイヤー|Player )\d$/.test(s.trim()) ? '' : s.trim(); // 自分で付けた名前だけ。初期の名前は、言語に合わせて出し直す
+const plain = (s) => seatNo(s.trim()) ? '' : s.trim(); // 自分で付けた名前だけ。初期の名前は、言語に合わせて出し直す
 const nameOf = (i) => plain(cfg.names[i]) || seatName(i);
-const weakKey = (name) => name.replace(/^Player (\d)$/, 'プレイヤー$1'); // 言語を変えても、にがての記録を引き継ぐ
+const weakKey = (name) => (seatNo(name) ? `プレイヤー${seatNo(name)}` : name); // 言語を変えても、にがての記録を引き継ぐ
 function markWeak(name, w, bad) {
   name = weakKey(name);
   const s = new Set(Object.hasOwn(weak, name) ? weak[name] : []);
@@ -72,7 +72,7 @@ function clip(text, rate) {
   if (!Sound.context) return Promise.resolve(null);
   const file = voiceFile(text, rate);
   if (file) { // audio フォルダに音声ファイルがあれば、それを優先する
-    if (!clips.has(key)) clips.set(key, fetch('audio/' + encodeURIComponent(file)).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => Sound.context.decodeAudioData(b)).then(trim).catch(() => { VOICES[Object.keys(VOICES).find((k) => VOICES[k] === file)] = ''; clips.delete(key); return clip(text, rate); }));
+    if (!clips.has(key)) clips.set(key, fetch('audio/' + encodeURIComponent(file), { cache: 'no-cache' }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => Sound.context.decodeAudioData(b)).then(trim).catch(() => { VOICES[Object.keys(VOICES).find((k) => VOICES[k] === file)] = ''; clips.delete(key); return clip(text, rate); }));
     return clips.get(key);
   }
   if (!reader) return Promise.resolve(null);
@@ -114,7 +114,7 @@ async function say(...parts) {
 }
 const spellOut = (w) => [w.toUpperCase().split('').join(', '), 0.8];
 const SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z" fill="currentColor"/><path d="M16 8q3 4 0 8M19 5q6 7 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-const soundButtons = () => `<div class="snd">${[['bgm', 'BGM'], ['sfx', L('効果音', 'Sounds')]].map(([k, t]) => `<button type="button" data-snd="${k}" aria-pressed="${cfg[k]}">${t} ${cfg[k] ? L('オン', 'on') : L('オフ', 'off')}</button>`).join('')}</div>`;
+const soundButtons = () => `<div class="snd">${[['bgm', L('BGM', 'BGM')], ['sfx', L('効果音', 'Sounds')]].map(([k, t]) => `<button type="button" data-snd="${k}" aria-pressed="${cfg[k]}">${t} ${cfg[k] ? L('オン', 'on') : L('オフ', 'off')}</button>`).join('')}</div>`;
 
 /* ---------- 文字の読み取り（Macアプリから開いたときだけ使える） ---------- */
 let reader = false;
@@ -290,7 +290,7 @@ function home() {
   let cells = '';
   for (let r = 0; r < 7; r++) for (let c = 0; c < 15; c++) if ((r * 7 + c * 5) % 4) cells += hex(c * 92 + (r % 2) * 46 - 40, r * 79 - 10, 49, ['#ffce45', '#f9b612', '#ffd663'][(r + c * 2) % 3]);
   const word = (s, x, y) => [...s].map((ch, i) => hex(x + i * 96, y, 52, '#fffaf0', ch)).join('');
-  app.innerHTML = `<div class="home"><div class="poster"><h1 style="position:absolute;opacity:0">Spelling Bee</h1>${langButtons()}${soundButtons()}
+  app.innerHTML = `<div class="home"><div class="poster"><h1 style="position:absolute;opacity:0">Spelling Bee</h1><div class="tools">${langButtons()}<button type="button" class="upd" data-update><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L3 10M3 4.5v5.5h5.5M4 13a8 8 0 0 0 14.5 3.5L21 14M21 19.5V14h-5.5"/></svg><span role="status">${L('更新', 'Update')}</span></button></div>${soundButtons()}
   <svg viewBox="0 0 1200 470" preserveAspectRatio="xMidYMid slice" aria-hidden="true" >${cells}</svg>
   <svg viewBox="180 30 840 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true" font-family='Futura,"Century Gothic",sans-serif' font-weight="700"><g>${word('spelling', 264, 178)}${word('bee', 312, 262)}
   <g class="bee"><g transform="translate(790 330) rotate(-8)">
@@ -309,7 +309,7 @@ function setup(mode) {
   const w = poolOf('weak').length;
   if (cfg.list === 'weak' && !w) cfg.list = 'G2';
   const one = cfg.n === 1, way = (k, icon, t, sub) => `<button type="button" class="way" data-way="${k}"><i aria-hidden="true">${icon}</i><span><strong>${t}</strong>${sub}</span></button>`;
-  const cam = reader ? way('cam', '📷', L('ホワイトボードをカメラで読み取る', "Whiteboard and camera"), L('書いたボードをiPhoneのカメラに見せます', "Show your board to the iPhone camera")) : '';
+  const cam = reader ? way('cam', '📷', L('ホワイトボードをカメラで読み取る', "Whiteboard and camera"), L('書いたボードをiPhoneのカメラに見せます', "Show your board to the iPhone camera")) : ''; // 文字の読み取りはMacのアプリが行うので、ウェブで開いたときは出さない
   const link = way('remote', '📱', L('QRコードで別のデバイスをつなぐ', "Connect other devices with a QR code"), L('それぞれの端末で、タイピングか手書きで答えます', "Everyone types or writes on their own device"));
   const less = (label, items) => `<p class="less">${label && `<span>${label}</span>`}${items.map(([k, t]) => `<button type="button" data-way="${k}">${t}</button>`).join('')}</p>`;
   app.innerHTML = `<section class="setup" data-mode="${mode}"><h1>${mode === 'compete' ? L('大会モード', "Contest") : L('トレーニング', "Training")}</h1>
@@ -322,7 +322,7 @@ function setup(mode) {
 }
 const listName = () => ({ G2: 'G2', G3: 'G3', both: L('G2とG3', 'G2 and G3'), weak: L('にがて', 'My tricky words') })[cfg.list];
 const secs = (n) => L(`${n}秒`, `${n} sec`);
-const confText = (mode) => [listName(), cfg.count === 999 ? L('ぜんぶ', 'all words') : L(`${cfg.count}問`, `${cfg.count} words`), ...(mode === 'compete' ? [secs(cfg.sec), cfg.pic === 'on' ? L('絵あり', 'with pictures') : L('絵なし', 'no pictures')] : [cfg.trainSec ? secs(cfg.trainSec) : L('時間は無制限', 'no time limit')])].join(L('・', ' · '));
+const confText = (mode) => [listName(), cfg.count === 999 ? L('ぜんぶ', 'all words') : L(`${cfg.count}問`, `${cfg.count} words`), ...(mode === 'compete' ? [secs(cfg.sec), cfg.pic === 'on' ? L('絵あり', 'with pictures') : L('絵なし', 'no pictures')] : [cfg.trainSec ? secs(cfg.trainSec) : L('時間は無制限', 'no time limit')])].map(iso).join(L('・', ' · '));
 const weakText = (w) => L(`にがて（${w}語）`, `My tricky words (${w})`);
 function confHTML(mode) { // 前回の設定を1行で見せて、変えたいときだけ開く
   const radio = (key, items) => `<div class="opts">${items.map(([v, t, off]) => `<label><input type="radio" name="${key}" value="${v}" ${String(cfg[key]) === String(v) ? 'checked' : ''} ${off ? 'disabled' : ''}><span>${t}</span></label>`).join('')}</div>`;
@@ -872,13 +872,30 @@ document.addEventListener('keydown', () => Sound.unlock(), true);
 // iPhone・iPad は、最初のタップの中で一度音を出しておかないと、あとの読み上げと音楽が鳴らない
 document.addEventListener('click', () => Sound.unlock(), true);
 document.addEventListener('click', () => { if (synth && !synth.speaking) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } }, { capture: true, once: true });
+app.addEventListener('change', (e) => { if (!e.target.matches('[data-langs]')) return; Sound.sfx('tap'); setLang(e.target.value); home(); $('[data-langs]').focus({ preventScroll: true }); });
+// ブラウザが覚えている古いファイルを使わず、いま公開されているものを取り直してから開き直す。設定や記録は消えない
+async function update(b) {
+  const say = (t) => { $('span', b).textContent = t; };
+  b.disabled = true; b.classList.add('busy'); Sound.sfx('tap'); say(L('更新しています…', 'Updating…'));
+  try {
+    const get = async (u) => { const r = await fetch(u, { cache: 'reload', signal: AbortSignal.timeout?.(20000) }); if (!r.ok) throw r; return r.text(); };
+    const page = new DOMParser().parseFromString(await get(location.pathname), 'text/html');
+    const files = [...page.querySelectorAll('script[src],link[rel=stylesheet],link[rel=manifest]')].map((x) => x.getAttribute('src') || x.getAttribute('href'));
+    if (!files.length) throw 0;
+    await Promise.all(files.map(get));
+    session.set('fresh', 1); location.reload();
+  } catch { // つながらないときは、いまの画面のまま使える
+    b.disabled = false; b.classList.remove('busy'); say(L('更新できませんでした。通信を確かめてください。', 'Could not update. Check your connection.'));
+    setTimeout(() => say(L('更新', 'Update')), 5000);
+  }
+}
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset, has = (k) => k in d;
   if (d.snd) { cfg[d.snd] = !cfg[d.snd]; save(); Sound.set(d.snd, cfg[d.snd]); b.parentElement.outerHTML = soundButtons(); return; }
   if (has('mode') || has('home') || has('hint') || has('wipe') || has('rescan')) Sound.sfx(has('hint') ? 'hint' : 'tap');
-  if (d.lang) { Sound.sfx('tap'); setLang(d.lang); home(); $(`[data-lang="${d.lang}"]`).focus({ preventScroll: true }); }
+  if (has('update')) update(b);
   else if (d.mode) { reader = await ping(); setup(d.mode); }
   else if (has('home')) home();
   else if (has('quit')) $('#quit').showModal();
@@ -958,4 +975,9 @@ ping().then((ok) => { reader = ok; if (ok) setInterval(ping, 30000); }); // 開�
 // QRコードから開いたときや、参加中に読み込み直したときは、リモコンの画面にする
 const joining = location.hash.match(/^#(\d{6})$/)?.[1] || session.get('joined');
 if (joining && CAN_LINK) startPlayer(joining, Party); else home();
+if (session.get('fresh')) { // 「更新」で開き直したあと
+  session.set('fresh', null);
+  const s = $('.upd span');
+  if (s) { s.textContent = `✓ ${L('最新です', 'Up to date')}`; setTimeout(() => { if (s.isConnected) s.textContent = L('更新', 'Update'); }, 4000); }
+}
 }

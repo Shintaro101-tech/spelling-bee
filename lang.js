@@ -1,11 +1,51 @@
-// 表示の言語（日本語・英語）。L('日本語', 'English') は、いま選んでいるほうを返す
-let LANG = (() => { try { const v = localStorage.getItem('bee.lang'); if (v === 'ja' || v === 'en') return v; } catch {} return /^ja/i.test(navigator.language || '') ? 'ja' : 'en'; })();
-const L = (ja, en) => (LANG === 'ja' ? ja : en);
-const mean = (x) => (LANG === 'ja' ? x.ja : DEFS[x.w] || ''); // 単語の意味。英語では、やさしい英語の説明
-const langButtons = () => `<div class="lang" role="group" aria-label="Language / 言語">${[['ja', '日本語'], ['en', 'English']].map(([k, t]) => `<button type="button" data-lang="${k}" lang="${k}" aria-pressed="${LANG === k}">${t}</button>`).join('')}</div>`;
+// 表示の言語。日本語と英語はコードの中に、ほかの言語は i18n.js にある
+const LANGS = [ // [記号, 選ぶときの名前, html の lang]
+  ['ja', '日本語'], ['en', 'English'], ['zh', '普通话（简体中文）', 'zh-CN'], ['yue', '粵語（廣東話）', 'zh-HK'], ['ko', '한국어'],
+  ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['pt', 'Português'], ['cs', 'Čeština'], ['ru', 'Русский'],
+  ['ar', 'العربية'], ['he', 'עברית'], ['hi', 'हिन्दी'], ['ta', 'தமிழ்'], ['ms', 'Bahasa Melayu'], ['fil', 'Filipino'], ['fj', 'Vosa Vakaviti'],
+];
+const RTL = ['ar', 'he']; // 右から左に読む言語
+let LANG = (() => {
+  const ok = (v) => LANGS.some((l) => l[0] === v);
+  try { const v = localStorage.getItem('bee.lang'); if (ok(v)) return v; } catch {}
+  for (const n of navigator.languages || [navigator.language || '']) { // 端末の言語に合わせる
+    const v = /^(yue|zh.*-(hk|mo))/i.test(n) ? 'yue' : n.toLowerCase().split('-')[0].replace(/^iw$/, 'he').replace(/^tl$/, 'fil');
+    if (ok(v)) return v;
+  }
+  return 'en';
+})();
+const PACK = Object.fromEntries(COLS.map((k, i) => [k, { ui: new Map(UI.map((r) => [r[0], r[i + 1]])), mean: new Map(MEANS.map((r) => [r[0], r[i + 1]])) }]));
+const SLOTS = UI.filter((r) => r[0].includes('{0}')).sort((a, b) => b[0].length - a[0].length).map(([en]) => [en, new RegExp(`^${en.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\d\}/g, '(.+)')}$`)]);
+// L('日本語', 'English') は、いま選んでいる言語の文を返す。ほかの言語は、英語の文を手がかりに表から引く
+function L(ja, en) { return LANG === 'ja' ? ja : LANG === 'en' ? en : Array.isArray(en) ? en.map(tr) : tr(en); }
+function tr(en) {
+  const { ui } = PACK[LANG];
+  let out = ui.get(en);
+  if (out === undefined) {
+    const [key, re] = SLOTS.find(([, r]) => r.test(en)) || [];
+    if (!key) return en;
+    const v = en.match(re).slice(1);
+    out = ui.get(key).replace(/\{(\d)\}/g, (_, k) => (RTL.includes(LANG) && !/^\d+$/.test(v[k]) ? `\u2068${v[k]}\u2069` : v[k])); // 右から左の文でも、名前の並びをくずさない
+  }
+  return LANG === 'fr' ? out.replace(/ ([!?:;»])/g, '\u00a0$1') : out;
+}
+const iso = (s) => (RTL.includes(LANG) ? `\u2068${s}\u2069` : s); // 右から左の文の中で、区切りごとの並びを保つ
+// 単語の意味。英語では、やさしい英語の説明
+const mean = (x) => (LANG === 'ja' ? x.ja : LANG === 'en' ? DEFS[x.w] || '' : PACK[LANG].mean.get(x.w) || '');
+// 親機から届いた意味（日本語と英語）を、この端末の言語にする
+function meanOf(v) {
+  if (!v.en) return '';
+  if (LANG === 'ja') return v.ja;
+  return mean({ w: Object.keys(DEFS).find((w) => DEFS[w] === v.en) }) || v.en;
+}
+// 名前を付けていない人の「プレイヤー1」などを、どの言語でも見分ける
+const SEATS = ['プレイヤー{0}', ...UI.find((r) => r[0] === 'Player {0}')];
+const seatNo = (name) => { for (const s of SEATS) { const [a, b] = s.split('{0}'); if (name.startsWith(a) && name.endsWith(b)) { const n = name.slice(a.length, name.length - b.length); if (/^[123]$/.test(n)) return +n; } } return 0; };
+const langButtons = () => `<label class="lang"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-7 6-7 13 0 19M12 2.5c7 6 7 13 0 19"/></svg><select data-langs aria-label="${LANG === 'en' ? 'Language' : `${L('言語', 'Language')} / Language`}">${LANGS.map(([k, t, h]) => `<option value="${k}" lang="${h || k}" ${LANG === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
 function setLang(v) {
   if (v) { LANG = v; try { localStorage.setItem('bee.lang', v); } catch {} }
-  document.documentElement.lang = LANG;
+  document.documentElement.lang = LANGS.find((l) => l[0] === LANG)[2] || LANG;
+  document.documentElement.dir = RTL.includes(LANG) ? 'rtl' : 'ltr';
   document.title = L('Spelling Bee 練習', 'Spelling Bee Practice');
   document.querySelector('#quit p').textContent = L('とちゅうで やめますか？', 'Stop this game?');
   document.querySelector('#quit-no').textContent = L('つづける', 'Keep playing');
