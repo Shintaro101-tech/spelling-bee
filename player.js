@@ -94,7 +94,7 @@ function startPlayer(code, Party) {
     const v = view, on = open(), play = v.phase === 'write' || v.phase === 'listen';
     document.body.className = v.mode || ''; v.color ? document.body.style.setProperty('--bg', v.color) : document.body.style.removeProperty('--bg'); Ruby.setNames([v.name, me.name, ...(v.win || [])]);
     $('#r-name').textContent = v.name || me.name || L('プレイヤー', "Player");
-    $('#r-no').textContent = (v.max && v.no ? `${'❤️'.repeat(v.hearts)}${'🤍'.repeat(v.max - v.hearts)} ` : '') + (v.no ? `${v.no} / ${v.total}` : '');
+    $('#r-no').textContent = (v.max && v.no ? v.max > 7 ? `❤️×${v.hearts}\u3000` : `${'❤️'.repeat(v.hearts)}${'🤍'.repeat(v.max - v.hearts)} ` : '') + (v.no ? `${v.no} / ${v.total}` : '');
     $('#r-panel').className = `panel p${v.pi || 0} k-${me.kind} ${on ? 'on' : 'off'} ${v.phase}`;
     const wait = !netOn ? L('つなぎ直しています…', "Reconnecting…") : !hostOn ? L('親機がつながるのを待っています…', "Waiting for the main screen…") : '';
     const text = wait ? [wait, ''] : {

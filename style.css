@@ -43,7 +43,7 @@ legend{font-weight:700;padding:0 0 8px}
 .names{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .names input{width:100%;min-height:48px;border:0;border-inline-start:12px solid var(--c);border-radius:12px;padding:6px 10px;background:#fff;color:var(--ink);font-weight:700}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.p0{--c:#1b6fe0}.p1{--c:#dc2f74}.p2{--c:#13834a}
+.p0{--c:#1b6fe0}.p1{--c:#dc2f74}.p2{--c:#13834a}.p3{--c:#b85000}.p4{--c:#7a3fc0}
 
 /* ゲーム */
 .game{flex:1;display:grid;grid-template-rows:auto auto 1fr;gap:10px;padding:10px 16px 16px;width:min(1240px,100%);margin:auto}
@@ -71,7 +71,7 @@ legend{font-weight:700;padding:0 0 8px}
 .time i{display:block;height:100%;width:100%;background:var(--honey);transform-origin:left}
 .panels{display:grid;gap:12px;grid-template-columns:repeat(var(--n),minmax(0,1fr));align-items:start}
 .panel{background:var(--paper);color:var(--ink);border-radius:20px;border-top:10px solid var(--c);padding:10px 12px 12px;display:grid;gap:10px;width:100%;margin:0 auto;max-width:720px}
-.panels[data-n="2"] .panel.on,.panels[data-n="3"] .panel.on{box-shadow:0 0 0 4px var(--c)}
+.panels:not([data-n="1"]) .panel.on{box-shadow:0 0 0 4px var(--c)}
 .who{display:flex;justify-content:space-between;align-items:baseline;font-weight:700;color:var(--c)}
 .who span{color:var(--ink)}
 .cells{display:flex;justify-content:center;gap:2px;min-height:58px;align-items:center;container-type:inline-size}
@@ -180,7 +180,7 @@ html:not(:lang(ja)) .info .ja{font-size:clamp(17px,2.4vw,23px)}
 html:not(:lang(ja),:lang(en)) body{font-family:ui-rounded,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif}
 html:lang(zh-CN) body{font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
 html:lang(zh-HK) body{font-family:"PingFang HK","Microsoft JhengHei","Noto Sans HK",system-ui,sans-serif}
-@media(max-width:640px){html:not(:lang(ja)) .people button{font-size:17px;padding-inline:4px}}
+@media(max-width:640px){html:not(:lang(ja)) .people{grid-template-columns:repeat(3,1fr)}html:not(:lang(ja)) .people button{font-size:17px}}
 /* 右から左に読む言語でも、英単語・数字・カメラの映像は左から右のまま */
 [dir=rtl] :is(.poster>svg,.fly,.lane,.count,.cells,.answer,.ex,.code,.cam,.bar>b,#r-no,#join-url,#j-code,.podium strong,.review strong,.board .panels){direction:ltr;unicode-bidi:isolate}
 [dir=rtl] .home{direction:ltr}
@@ -191,8 +191,8 @@ html:lang(zh-HK) body{font-family:"PingFang HK","Microsoft JhengHei","Noto Sans 
 .who b,.seats b,.podium div,#r-name{unicode-bidi:isolate}
 
 /* 準備：人数 → 答えかた */
-.people{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.people button{min-height:60px;font-size:22px;background:#fff8}
+.people{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.people button{min-height:60px;font-size:22px;background:#fff8;padding-inline:4px}
 .compete .setup .people button:not([aria-pressed=true]){background:#ffffff26;color:#fff}
 .people [aria-pressed=true]{background:var(--ink);color:#fff}
 .compete .setup .people [aria-pressed=true]{background:#fff;color:var(--red)}
@@ -597,3 +597,40 @@ rt::before{content:attr(data-r)}
 }
 @media(max-width:640px) and (orientation:portrait){.hearts{white-space:normal;text-align:center;max-width:32cqw}} /* ハートが多いときは2段にする */
 @media(max-height:520px) and (orientation:landscape){.can-full .modes :is(.m1,.m2){padding-top:54px}} /* 右上の全画面ボタンと、文字が重ならないようにする */
+
+
+/* 4人・5人のとき：答えの欄を2段にならべ、みんなで書く画面は1画面におさめる */
+.panels:is([data-n="4"],[data-n="5"]){--m:3;align-content:start}.panels[data-n="4"]{--m:2}
+.panels:is([data-n="4"],[data-n="5"]) .who{flex-wrap:wrap;gap:0 8px}
+.panels:is([data-n="4"],[data-n="5"]) .acts button,.panels:is([data-n="4"],[data-n="5"]) .mark button{padding-inline:2px}
+.panels:is([data-n="4"],[data-n="5"]):has(canvas){grid-template-columns:repeat(var(--m),minmax(0,1fr))}
+@media(max-width:999px) and (min-height:521px){.panels:is([data-n="4"],[data-n="5"]){grid-template-columns:repeat(var(--m),minmax(0,1fr))}}
+/* 順番にタイピング：打つ人の欄を、上に横いっぱいで出す */
+.panels[data-n]:is([data-n="4"],[data-n="5"]):has(.on .type){grid-template-columns:repeat(calc(var(--n) - 1),minmax(0,1fr))}
+.panels:is([data-n="4"],[data-n="5"]) .panel.on:has(.type){grid-column:1/-1;order:-1}
+.panels:is([data-n="4"],[data-n="5"]):has(.on .type) .panel:not(.on) .acts{display:none}
+.panels:is([data-n="4"],[data-n="5"]) .panel:not(.on) .type{min-height:0;padding:6px;text-align:center}
+@media(min-width:641px) and (min-height:521px){
+  .game:has(.panels:is([data-n="4"],[data-n="5"]) canvas){--used:476px}
+  :is(.train,.quest) .game:has(.panels:is([data-n="4"],[data-n="5"]) canvas){--used:582px}
+  .train .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .pic{width:190px;height:150px;font-size:68px}
+  .train .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .info{max-width:none;flex:0 1 620px;gap:3px}
+  .train .game:has(.panels:is([data-n="4"],[data-n="5"]) canvas) .panel{padding-block:5px 8px;gap:5px}
+  .panels:is([data-n="4"],[data-n="5"]) canvas{width:min(100%,calc((100dvh - var(--used))*1.19));margin:auto}
+  .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .stage{min-height:0}
+  .compete:not(.quest) .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .pic{width:170px;height:120px;font-size:58px}
+  .compete:not(.quest) .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .info{grid-auto-flow:column;align-items:center;gap:18px;max-width:none}
+  .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .count{width:104px}
+  .train .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .count{width:60px}
+  .game:has(.panels:is([data-n="4"],[data-n="5"]) :is(canvas,.type)) .call{font-size:32px}
+}
+@media(max-width:640px){
+  .panels[data-n]:is([data-n="4"],[data-n="5"]){grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .panels:is([data-n="4"],[data-n="5"]) :is(.who,.acts button){font-size:14px}
+  .podium:has(:nth-child(4)){gap:4px}
+  .podium:has(:nth-child(4)) div{padding:10px 2px;font-size:12px;line-height:1.35;border-radius:12px 12px 0 0;overflow-wrap:anywhere}
+  .podium:has(:nth-child(4)) strong{font-size:20px;white-space:nowrap}
+  .compete .stage:has(.pic) .answer{font-size:min(30px,7.7vw)}
+}
+.hearts.many{white-space:normal;text-align:center;max-width:32cqw}
+.remote header :is(span,button){white-space:nowrap;flex:none}.remote header b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

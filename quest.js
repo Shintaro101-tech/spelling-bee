@@ -105,7 +105,7 @@ function makeQuest(api) {
   const foeNo = () => (Q().kind === 'review' ? stageOf(G().w.w) : Q().stage);
 
   /* ---------- バトルの画面 ---------- */
-  const heartRow = (n, max) => `<span class="hearts" role="img" aria-label="${L(`ハート ${n} / ${max}`, `Hearts ${n} / ${max}`)}">${'❤️'.repeat(n)}${'🤍'.repeat(max - n)}</span>`;
+  const heartRow = (n, max) => `<span class="hearts ${max > 7 ? 'many' : ''}" role="img" aria-label="${L(`ハート ${n} / ${max}`, `Hearts ${n} / ${max}`)}">${'❤️'.repeat(n)}${'🤍'.repeat(max - n)}</span>`;
   function arenaHTML() {
     const g = G(), judged = g.phase === 'judge' && !g.healing, open = judged && g.panels.some((p) => p.ok === null);
     const hit = judged && !open ? g.panels.filter((p) => p.ok).length : 0, miss = judged && !open && hit < g.panels.length;

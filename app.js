@@ -11,14 +11,15 @@ const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { co
 const ALL = [...new Map([...LISTS.G2, ...LISTS.G3].map((x) => [x.w, x])).values()];
 
 /* ---------- 設定と にがて単語 ---------- */
-const cfg = { n: 1, names: ['', '', ''], list: 'G2', count: 10, sec: 15, trainSec: 0, pic: 'on', input: 'cam', camera: '', bgm: true, sfx: true, ...store.get('cfg', {}) };
+const MAX = 5; // いっしょに遊べる人数
+const cfg = { n: 1, names: [], list: 'G2', count: 10, sec: 15, trainSec: 0, pic: 'on', input: 'cam', camera: '', bgm: true, sfx: true, ...store.get('cfg', {}) };
 const save = () => store.set('cfg', cfg);
 if (cfg.base !== 2) { Object.assign(cfg, { base: 2, list: 'G2', count: 10, sec: 15, pic: 'on' }); save(); } // 初期設定を変えたので、前の設定が残っている端末でも一度だけそろえる
 Sound.on.bgm = cfg.bgm; Sound.on.sfx = cfg.sfx;
 const weak = store.get('weak', {}); // { 名前: [単語, ...] }
 const seatName = (i) => L(`プレイヤー${i + 1}`, `Player ${i + 1}`);
 const plain = (s) => seatNo(s.trim()) ? '' : s.trim(); // 自分で付けた名前だけ。初期の名前は、言語に合わせて出し直す
-const nameOf = (i) => plain(cfg.names[i]) || seatName(i);
+const nameOf = (i) => plain(cfg.names[i] || '') || seatName(i);
 const weakKey = (name) => (seatNo(name) ? `プレイヤー${seatNo(name)}` : name); // 言語を変えても、にがての記録を引き継ぐ
 function markWeak(name, w, bad) {
   name = weakKey(name);
@@ -214,7 +215,10 @@ async function openCam() { // iPhone を優先。なければ勝手に別のカ�
   if (!want) return closeCam();
   if (stream.getVideoTracks()[0].getSettings().deviceId !== want.deviceId) await useCam(want.deviceId);
 }
-const frameOf = (i, n) => { const w = Math.min(0.94 / n, 0.7), gap = (1 - w * n) / (n + 1); return { x: gap + i * (w + gap), y: 0.06, w, h: 0.88 }; };
+const frameOf = (i, n) => { // 4人からは2段（4人は2+2、5人は3+2）。1段だと、わくが細くて字が読めない
+  const cols = n > 3 ? Math.ceil(n / 2) : n, low = i >= cols, k = low ? n - cols : cols, w = Math.min(0.94 / cols, 0.7), gap = (1 - w * cols) / (cols + 1);
+  return { x: (1 - w * k - gap * (k - 1)) / 2 + (low ? i - cols : i) * (w + gap), y: low ? 0.52 : n > 3 ? 0.04 : 0.06, w, h: n > 3 ? 0.44 : 0.88 };
+};
 function grab(i, n) {
   const f = frameOf(i, n), W = vid.videoWidth, H = vid.videoHeight, c = document.createElement('canvas');
   const k = Math.min(1, 1100 / (f.w * W));
@@ -338,10 +342,10 @@ function setup(mode) {
   const link = way('remote', '📱', L('QRコードで別のデバイスをつなぐ', "Connect other devices with a QR code"), L('それぞれの端末で、タイピングか手書きで答えます', "Everyone types or writes on their own device"));
   const less = (label, items) => `<p class="less">${label && `<span>${label}</span>`}${items.map(([k, t]) => `<button type="button" data-way="${k}">${t}</button>`).join('')}</p>`;
   app.innerHTML = `<section class="setup" data-mode="${mode}"><h1>${mode === 'compete' ? L('大会モード', "Contest") : mode === 'quest' ? L('ハチの巣ぼうけん', "Hive Quest") : L('トレーニング', "Training")}</h1>
-  <fieldset><legend>${L('何人でやる？', "How many players?")}</legend><div class="people">${[1, 2, 3].map((n) => `<button type="button" data-n="${n}" aria-pressed="${cfg.n === n}">${L(`${n}人`, n > 1 ? `${n} players` : '1 player')}</button>`).join('')}</div></fieldset>
+  <fieldset><legend>${L('何人でやる？', "How many players?")}</legend><div class="people">${[...Array(MAX)].map((_, i) => i + 1).map((n) => `<button type="button" data-n="${n}" aria-pressed="${cfg.n === n}">${L(`${n}人`, n > 1 ? `${n} players` : '1 player')}</button>`).join('')}</div></fieldset>
   <fieldset><legend>${L('どうやって答える？', "How will you answer?")}</legend><div class="ways">${one ? cam + way('finger', '✏️', L('画面に書く', "Write on this screen"), L('この画面に、指やペンで書きます', "Write with a finger or a pen")) + way('type', '⌨️', L('タイピング', "Typing"), L('この画面で、キーボードで打ちます', "Type with the keyboard")) : cam + (CAN_LINK ? link : way('finger', '✏️', L('画面に書く', "Write on this screen"), L('この画面に、いっしょに書きます', "Write side by side on this screen")) + way('type', '⌨️', L('タイピング', "Typing"), L('1人ずつ順番に打ちます', "Take turns typing")))}</div>
   ${!CAN_LINK ? '' : one ? less('', [['remote', L('スマホやタブレットに書く（QRコード）', "Write on a phone or tablet (QR code)")]]) : less(L('端末が足りないとき：', "Not enough devices?"), [['finger', L('この画面にいっしょに書く', "Write together on this screen")], ['type', L('1人ずつ順番にタイピング', "Take turns typing")]])}</fieldset>
-  <fieldset><legend>${one ? L('なまえ', "Name") : L('なまえ（QRコードのときは、それぞれの端末で入れます）', "Names (with a QR code, enter them on each device)")}</legend><div class="names">${[0, 1, 2].slice(0, cfg.n).map((i) => `<input class="p${i}" id="name${i}" maxlength="10" aria-label="${L(`${i + 1}人目の名前`, `Name of player ${i + 1}`)}" value="${esc(nameOf(i))}">`).join('')}</div></fieldset>
+  <fieldset><legend>${one ? L('なまえ', "Name") : L('なまえ（QRコードのときは、それぞれの端末で入れます）', "Names (with a QR code, enter them on each device)")}</legend><div class="names">${[...Array(cfg.n).keys()].map((i) => `<input class="p${i}" id="name${i}" maxlength="10" aria-label="${L(`${i + 1}人目の名前`, `Name of player ${i + 1}`)}" value="${esc(nameOf(i))}">`).join('')}</div></fieldset>
   ${mode === 'quest' ? '' : confHTML(mode)}
   <div class="row"><button type="button" data-home>${L('もどる', "Back")}</button></div></section>`;
 }
@@ -627,7 +631,7 @@ async function write() {
     G.reading = false;
   } else {
     Sound.music(G.quest ? tune() : 'write');
-    G.cam ? draw() : drawStage(); // 指で書くときは、書きかけの字を消さない
+    G.cam || G.remote && !G.limit ? draw() : drawStage(); // 指で書くときは、書きかけの字を消さない。端末で答えて時間が無制限なら、「待たずに決める」ボタンも出す
     paintType(true);
   }
   countdown(t);
